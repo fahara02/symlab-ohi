@@ -28,3 +28,32 @@ token_env = "OHI_ADMIN_TOKEN"                    # at least 16 characters
 commit_hold_seconds = 3600
 sound_spool = "/var/lib/ohi/sound"               # its own volume; needed for forward_sound
 sound_spool_bytes_max = 2000000000
+
+# Recognisers. "accurate" is Setu's router (Shruti 1.1+): it asks the members in order for the
+# language ("*": any other), hedges a slow one after hedge_ms, sets a failing one aside for
+# cool_down_seconds, and cuts key terms to each member's limit. Members are the recognisers
+# below; replace them with your own. The router never waits past a part's budget.
+[recognisers.accurate]
+kind = "setu"
+order = { "*" = ["primary", "second-route", "on-box"] }
+hedge_ms = 2500
+open_after = 3
+cool_down_seconds = 30
+keyterms_max = { primary = 100, second-route = 50 }
+
+[recognisers.primary]
+kind = "http"                                    # any Whisper-style transcription server
+url = "https://speech.example.net"
+model = "your-model"
+key_env = "OHI_PRIMARY_KEY"
+word_times = true
+
+[recognisers.second-route]
+kind = "http"
+url = "https://other-speech.example.net"
+model = "your-model"
+key_env = "OHI_SECOND_KEY"
+
+[recognisers.on-box]
+kind = "native"                                  # a local worker, the last resort
+worker = "/opt/ohi/bin/hear-worker"
