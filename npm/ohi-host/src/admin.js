@@ -77,13 +77,19 @@ export class AdminClient {
  *   ack was lost.
  * - Lost and soundNotForwarded reports go to `report(entry)`.
  *
+ * - Or `storeBatch({ dictationId, commits })`: every new event of one dictation in seq order, to
+ *   write in ONE transaction together with the binding's own marker (then `marker.set` is not
+ *   called; `marker.get` still is).
+ *
  * Each pull is stored in order, then acked; a failure stops the round (nothing is acked past it)
  * and the next round sends the same events again.
  */
 export class Committer {
-  constructor({ admin, store, marker, report = () => {}, tenant, waitMs = 20_000 }) {
+  constructor({ admin, store, storeBatch, marker, report = () => {}, tenant, waitMs = 20_000 }) {
+    if (!store && !storeBatch) throw new TypeError("store or storeBatch is required");
     this.admin = admin;
     this.store = store;
+    this.storeBatch = storeBatch;
     this.marker = marker;
     this.report = report;
     this.tenant = tenant;
@@ -94,6 +100,7 @@ export class Committer {
   /** One round: pull, store in order, ack what was stored. Resolves with how many were stored. */
   async round() {
     const commits = await this.admin.pull({ tenant: this.tenant, waitMs: this.waitMs });
+    if (this.storeBatch) return this.batchRound(commits);
     const acks = new Map();
     let stored = 0;
     try {
@@ -112,6 +119,36 @@ export class Committer {
       }
     } finally {
       if (acks.size > 0) await this.admin.ack([...acks].map(([dictationId, seq]) => ({ dictationId, seq })));
+    }
+    return stored;
+  }
+
+  /** A round with `storeBatch`: one call per dictation, its new events in seq order. */
+  async batchRound(commits) {
+    const by = new Map();
+    for (const commit of commits) {
+      if (commit.kind === "lost" || commit.kind === "soundNotForwarded") {
+        await this.report(commit);
+        continue;
+      }
+      if (!by.has(commit.dictationId)) by.set(commit.dictationId, []);
+      by.get(commit.dictationId).push(commit);
+    }
+    const acks = [];
+    let stored = 0;
+    try {
+      for (const [dictationId, all] of by) {
+        all.sort((a, b) => a.seq - b.seq);
+        const done = (await this.marker.get(dictationId)) ?? 0;
+        const fresh = all.filter((c) => c.seq > done);
+        if (fresh.length > 0) {
+          await this.storeBatch({ dictationId, commits: fresh });
+          stored += fresh.length;
+        }
+        acks.push({ dictationId, seq: all.at(-1).seq });
+      }
+    } finally {
+      if (acks.length > 0) await this.admin.ack(acks);
     }
     return stored;
   }

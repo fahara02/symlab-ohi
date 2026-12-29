@@ -107,3 +107,23 @@ test("the sound sink answers 2xx only once archived, checks the hash, and passes
     await sink.close();
   }
 });
+
+test("storeBatch gets each dictation's new events at once, in order, and nothing twice", async () => {
+  const events = [
+    { dictationId: "d2", seq: 2 }, { dictationId: "d1", seq: 1 }, { dictationId: "d2", seq: 1 }, { dictationId: "d1", seq: 2 },
+  ];
+  const admin = fakeAdmin(events);
+  const marks = new Map([["d1", 1]]);
+  const batches = [];
+  const committer = new Committer({
+    admin,
+    marker: { get: async (id) => marks.get(id) ?? 0 },
+    storeBatch: async ({ dictationId, commits }) => {
+      batches.push([dictationId, commits.map((c) => c.seq)]);
+      marks.set(dictationId, commits.at(-1).seq);
+    },
+  });
+  assert.equal(await committer.round(), 3);
+  assert.deepEqual(batches, [["d2", [1, 2]], ["d1", [2]]]);
+  assert.deepEqual([admin.acked.get("d1"), admin.acked.get("d2")], [2, 2]);
+});

@@ -1,0 +1,12 @@
+{
+  "name": "@fhr-den/ohi-conformance",
+  "version": "0.1.0-rc.1",
+  "description": "The Ohi conformance suite: what every host binding must do, checked against the binding's own endpoints as the Ohi server calls them.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": { ".": "./index.js" },
+  "files": ["index.js", "README.md", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}
