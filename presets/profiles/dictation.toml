@@ -8,4 +8,6 @@ liveWords = true
 layout = { fields = [{ id = "notes" }] }
 
 # The browser's cut policy for this profile (shruti-browser `cutting`):
-#   { minPartMs: 4000, breathMs: 650, longPauseMs: 1000, softMaxMs: 6500, hardMaxMs: 8000, gapMs: 200 }
+#   { minPartMs: 1500, breathMs: 650, longPauseMs: 1000, softMaxMs: 6500, hardMaxMs: 8000, gapMs: 200, lookBackMs: 300 }
+# minPartMs 1500 lets the first part end at the first natural pause; lookBackMs 300 moves a hard cut
+# to the quietest moment of its last 300 ms (it delays sending by 300 ms; live words are unaffected).

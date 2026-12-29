@@ -7,8 +7,8 @@ Not certified; no claim of compliance with any standard.
 
 | Part | What it is | Pinned |
 |---|---|---|
-| Ohi server | Shruti's hub (`shruti-server`), configured by `presets/server.toml` and the profiles in `presets/profiles/` | Shruti 1.1.0-rc.3 |
-| Browser SDK | `@fhr-den/symlab-shruti-browser`: one dictation shared by every tab, sound kept sealed on the device | 1.1.0-rc.3 |
+| Ohi server | Shruti's hub (`shruti-server`), configured by `presets/server.toml` and the profiles in `presets/profiles/` | Shruti 1.1.0-rc.5 |
+| Browser SDK | `@fhr-den/symlab-shruti-browser`: one dictation shared by every tab, sound kept sealed on the device | 1.1.0-rc.5 |
 | Capture | `@fhr-den/symlab-ison` | 1.3 |
 | Host SDK | `@fhr-den/ohi-host` (this repository): hooks, admin client, exactly-once committer, sound sink | 0.1.0-rc.1 |
 
