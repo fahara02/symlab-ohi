@@ -1,0 +1,12 @@
+{
+  "name": "@fhr-den/ohi-browser",
+  "version": "0.1.0-rc.1",
+  "description": "Ohi's browser entry: one call sets up a shared, tab-aware dictation per target over Shruti, with presets and plain state messages. Headless.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": { ".": "./index.js" },
+  "files": ["index.js", "README.md", "LICENSE"],
+  "peerDependencies": { "@fhr-den/symlab-shruti-browser": ">=1.1.0-rc.5", "@fhr-den/symlab-ison": ">=1.3.0" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}
