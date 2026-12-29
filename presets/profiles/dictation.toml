@@ -1,0 +1,11 @@
+# Dictation into a form or note: one speaker, pause-first cutting, sound kept on the device.
+[profiles.dictation.settings]
+language = "en"
+languages = [{ code = "en", scripts = ["latin"] }, { code = "bn", scripts = ["bengali", "latin"] }]
+recognisers = [{ name = "accurate" }]
+keepsSound = true
+liveWords = true
+layout = { fields = [{ id = "notes" }] }
+
+# The browser's cut policy for this profile (shruti-browser `cutting`):
+#   { minPartMs: 4000, breathMs: 650, longPauseMs: 1000, softMaxMs: 6500, hardMaxMs: 8000, gapMs: 200 }

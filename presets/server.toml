@@ -1,0 +1,30 @@
+# Ohi server: Shruti's hub with the host's hooks, the admin listener, the sound spool and the
+# file journal. Copy, set the addresses and environment names, then add profiles from
+# presets/profiles/.
+
+[server]
+listen = [{ address = "0.0.0.0:7700" }]          # behind your gateway (TLS there)
+
+[hub]
+takeover = "explicit"                            # "use it here" only when asked; leases resume
+
+[journal]
+keep = "files"
+folder = "/var/lib/ohi/journal"                  # its own volume, out of backups
+expiry_seconds = 120
+
+[authorise]
+mode = "http"
+identify_url = "http://host.internal:3000/hooks/identify"
+authorise_url = "http://host.internal:3000/hooks/authorise"
+hook_token_env = "OHI_HOOK_TOKEN"
+cache_seconds = 30
+timeout_ms = 2000
+
+[admin]
+listen = "10.0.0.2:7710"                         # the host's network only
+allowed_from = ["10.0.0.3"]                      # the host's address
+token_env = "OHI_ADMIN_TOKEN"                    # at least 16 characters
+commit_hold_seconds = 3600
+sound_spool = "/var/lib/ohi/sound"               # its own volume; needed for forward_sound
+sound_spool_bytes_max = 2000000000

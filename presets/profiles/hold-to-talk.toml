@@ -1,0 +1,9 @@
+# Hold to talk: the person cuts by letting go; the cutter only bounds a very long hold.
+[profiles.hold.settings]
+language = "en"
+languages = [{ code = "en", scripts = ["latin"] }]
+recognisers = [{ name = "accurate" }]
+keepsSound = true
+layout = { fields = [{ id = "notes" }] }
+
+# Cut policy: { minPartMs: 200, breathMs: 2000, longPauseMs: 3000, softMaxMs: 25000, hardMaxMs: 30000, gapMs: 400 }

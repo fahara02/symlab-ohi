@@ -1,0 +1,12 @@
+{
+  "name": "@fhr-den/ohi-host",
+  "version": "0.1.0-rc.1",
+  "description": "The host binding of Ohi, a pre-wired speech stack: hooks (identify, authorise with a typed target, vocabulary), the admin client, an exactly-once committer and the sound sink, over the HTTP contract of the Ohi server. No dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": { ".": "./index.js" },
+  "files": ["index.js", "src", "README.md", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}

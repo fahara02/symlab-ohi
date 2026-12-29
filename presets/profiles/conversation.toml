@@ -1,0 +1,14 @@
+# Ambient conversation: several voices, longer parts, sound forwarded to the host's archive
+# (with consent), labels from the client for who speaks.
+[profiles.conversation.settings]
+language = "en"
+languages = [{ code = "en", scripts = ["latin"] }, { code = "bn", scripts = ["bengali", "latin"] }]
+recognisers = [{ name = "accurate" }]
+keepsSound = true
+liveWords = false
+layout = { fields = [{ id = "transcript" }] }
+
+[profiles.conversation]
+forward_sound = { url = "http://host.internal:3000/hooks/sound", timeout_ms = 5000, token_env = "OHI_HOOK_TOKEN" }
+
+# Cut policy: { minPartMs: 6000, breathMs: 700, longPauseMs: 1200, softMaxMs: 12000, hardMaxMs: 15000, gapMs: 200 }
