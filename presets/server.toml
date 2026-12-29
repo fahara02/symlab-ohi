@@ -29,31 +29,45 @@ commit_hold_seconds = 3600
 sound_spool = "/var/lib/ohi/sound"               # its own volume; needed for forward_sound
 sound_spool_bytes_max = 2000000000
 
-# Recognisers. "accurate" is Setu's router (Shruti 1.1+): it asks the members in order for the
-# language ("*": any other), hedges a slow one after hedge_ms, sets a failing one aside for
-# cool_down_seconds, and cuts key terms to each member's limit. Members are the recognisers
-# below; replace them with your own. The router never waits past a part's budget.
+# Recognisers (Shruti 1.1.0-rc.7+). "accurate" is Setu's router: it asks the members in order
+# for the language ("*": any other), hedges a silent one after hedge_ms (off unless set), sets a
+# failing one aside for cool_down_seconds, cuts key terms to each member's limit, and keeps the
+# metered members to their seconds a day (per member and per tenant). With a budget spent the
+# part goes to the on-box member; with nothing left the hub keeps it and asks again later.
 [recognisers.accurate]
 kind = "setu"
-order = { "*" = ["primary", "second-route", "on-box"] }
+order = { "*" = ["scribe", "scribe-route", "audio-model", "on-box"] }
 hedge_ms = 2500
 open_after = 3
 cool_down_seconds = 30
-keyterms_max = { primary = 100, second-route = 50 }
+daily_seconds = { scribe = 36000, scribe-route = 18000, audio-model = 18000 }
+tenant_daily_seconds = 7200
 
-[recognisers.primary]
-kind = "http"                                    # any Whisper-style transcription server
-url = "https://speech.example.net"
-model = "your-model"
-key_env = "OHI_PRIMARY_KEY"
-word_times = true
+[recognisers.scribe]
+kind = "scribe"                                  # ElevenLabs Speech to Text, direct
+key_env = "OHI_SCRIBE_KEY"
 
-[recognisers.second-route]
-kind = "http"
-url = "https://other-speech.example.net"
-model = "your-model"
-key_env = "OHI_SECOND_KEY"
+[recognisers.scribe-route]
+kind = "openrouter"                              # the same model by a second route
+mode = "transcription"
+model = "elevenlabs/scribe-v2"
+key_env = "OHI_OPENROUTER_KEY"
+
+[recognisers.audio-model]
+kind = "openrouter"                              # an audio chat model, fixed transcription prompt
+mode = "chat"
+model = "google/gemini-3.5-flash"
+key_env = "OHI_OPENROUTER_KEY"
+keyterms_max = 100
 
 [recognisers.on-box]
-kind = "native"                                  # a local worker, the last resort
+kind = "native"                                  # a local worker: never metered, the last resort
 worker = "/opt/ohi/bin/hear-worker"
+
+# Live words from a streaming recogniser, apart from the record path: the open part's sound is
+# streamed as it arrives. Stop it at once for everyone with POST /v1/admin/live {"on": false}.
+[recognisers.live]
+kind = "scribe-realtime"
+key_env = "OHI_SCRIBE_KEY"
+live = true
+daily_seconds = 36000
