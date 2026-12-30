@@ -1,0 +1,119 @@
+name: Check
+
+# The check, the unit tests on Linux and Windows, and the end-to-end tests against the pinned
+# shruti-server. The release workflow calls this one on its tag, so a release runs the same.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the words scan reads every commit message back to the root commit
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Own source checks (size, width, names, requirements, words)
+        run: node tools/check.js
+      - name: Unit tests of every package, bounded
+        run: npm test
+
+  # The *.e2e.test.js files, against a real shruti-server of the version pinned in package.json
+  # (config.shruti). The server comes from the cache, else from the Shruti release of that tag,
+  # else it is built from the tag with cargo. With no end-to-end tests yet, the job says so and
+  # passes without fetching anything.
+  e2e:
+    name: end to end (shruti-server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Look for end-to-end tests
+        id: tests
+        run: |
+          count=$(node tools/test.js --e2e --count)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "shruti=$(node -p "require('./package.json').config.shruti")" >> "$GITHUB_OUTPUT"
+          [ "$count" != "0" ] || echo "No *.e2e.test.js files yet; nothing to run."
+      - run: npm ci --no-audit --no-fund
+        if: steps.tests.outputs.count != '0'
+      - name: shruti-server from the cache
+        id: cache
+        if: steps.tests.outputs.count != '0'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/shruti/bin
+          key: shruti-server-v${{ steps.tests.outputs.shruti }}-${{ runner.os }}-${{ runner.arch }}
+      - name: shruti-server from the Shruti release
+        id: release
+        if: steps.tests.outputs.count != '0' && steps.cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.tests.outputs.shruti }}
+        run: |
+          set -eu
+          into="$RUNNER_TEMP/shruti-release"
+          mkdir -p "$into" "$RUNNER_TEMP/shruti/bin"
+          if ! gh release download "$TAG" -R fahara02/symlab-shruti -D "$into" \
+              -p '*shruti-server*linux*' 2>/dev/null; then
+            echo "The Shruti release $TAG has no Linux shruti-server; it will be built."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for file in "$into"/*; do
+            case "$file" in
+              *.tar.gz|*.tgz) tar -xzf "$file" -C "$into" ;;
+              *.tar.xz) tar -xJf "$file" -C "$into" ;;
+              *.zip) unzip -o -q "$file" -d "$into" ;;
+            esac
+          done
+          server=$(find "$into" -type f -name 'shruti-server*' ! -name '*.tar.*' ! -name '*.tgz' \
+            ! -name '*.zip' ! -name '*.sha256' | head -n 1)
+          if [ -z "$server" ]; then
+            echo "No shruti-server binary in the release assets; it will be built."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          install -m 0755 "$server" "$RUNNER_TEMP/shruti/bin/shruti-server"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        if: >-
+          steps.tests.outputs.count != '0' && steps.cache.outputs.cache-hit != 'true' &&
+          steps.release.outputs.found != 'true'
+      - name: shruti-server built from the tag
+        if: >-
+          steps.tests.outputs.count != '0' && steps.cache.outputs.cache-hit != 'true' &&
+          steps.release.outputs.found != 'true'
+        env:
+          TAG: v${{ steps.tests.outputs.shruti }}
+        run: |
+          cargo install --locked --git https://github.com/fahara02/symlab-shruti --tag "$TAG" \
+            --root "$RUNNER_TEMP/shruti" --bin shruti-server shruti-serve
+      - name: End-to-end tests, bounded
+        if: steps.tests.outputs.count != '0'
+        run: |
+          set -eu
+          export SHRUTI_SERVER="$RUNNER_TEMP/shruti/bin/shruti-server"
+          "$SHRUTI_SERVER" --version || true
+          npm run test:e2e

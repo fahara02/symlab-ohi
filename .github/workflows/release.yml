@@ -1,0 +1,85 @@
+name: Release
+
+# Publishes a tagged version of every Ohi package: v1.0.0 to npm's `latest`, a test build such as
+# v1.0.0-rc.1 to `next` only. The packages are released together: the tag must name the version
+# of every workspace package, and CHANGELOG.md must hold a section for it, which becomes the
+# GitHub Release's notes. The whole check (ci.yml: the source checks and the tests on Linux
+# and Windows, and the end-to-end tests) runs first. A package whose version is already on npm is
+# skipped, so a release that stopped halfway can be run again.
+# Needs the repository secret NPM_TOKEN, set by the owner. A manual run is allowed only on a tag.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: The tag, the package versions and the changelog agree
+        run: node tools/release.js verify "$GITHUB_REF_NAME"
+
+  check:
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  npm:
+    needs: [verify, check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Publish what is not yet published
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        run: |
+          set -eu
+          for dir in $(node tools/release.js order); do
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already published; skipped"
+              continue
+            fi
+            (cd "$dir" && npm publish --access public --tag "$NPM_DIST_TAG")
+          done
+
+  github-release:
+    needs: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: The GitHub Release, with the changelog's notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "The release $TAG exists already; skipped"
+            exit 0
+          fi
+          node tools/release.js notes "$version" > "$RUNNER_TEMP/notes.md"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" --verify-tag --title "Ohi $version" \
+            --notes-file "$RUNNER_TEMP/notes.md" $prerelease
