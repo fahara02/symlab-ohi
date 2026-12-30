@@ -24,7 +24,8 @@ export const ADDRESSES_ALLOWED = ["127.0.0.1", "0.0.0.0"];
 const REQUIREMENTS_PATH = "docs/requirements.md";
 const WORDS_PATH = "tools/forbidden.txt";
 const SOURCE_EXTENSIONS = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"];
-const SKIPPED_FOLDERS = new Set([".git", "node_modules"]);
+// Tool caches a build box may leave beside the tree (Rust, a local Node) are not the tree.
+const SKIPPED_FOLDERS = new Set([".git", "node_modules", ".cargo", "target"]);
 const REQUIREMENT_ID = /REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3}/g;
 const LISTED_ROW = /^\s*(?:[|#*-]+\s*)+\**`?(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3})\b/;
 const COVERS_LINE = /^\s*\/\/\s*covers:\s*(.*)$/;
