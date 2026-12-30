@@ -66,7 +66,8 @@ export async function createOhiWith(engine, options) {
       targets.set(dictationId, target);
       const handle = await shruti.attach(dictationId, roleOf(roleOrOptions, planned.preset));
       const terms = options.terms;
-      const lexicon = typeof terms?.lexicon === "function" ? await terms.lexicon(target) : terms?.lexicon;
+      const lexicon =
+        typeof terms?.lexicon === "function" ? await terms.lexicon(target) : terms?.lexicon;
       const dictation = new OhiDictation(handle, {
         target,
         messages: table,

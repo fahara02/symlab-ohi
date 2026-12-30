@@ -15,7 +15,7 @@ function segmentOf(part, segment, on) {
 /**
  * Sorts one hub message. `emit(kind, value)` hears:
  * - "liveWords" `{ part, settled, moving, text }`;
- * - "phrase" the phrase with its marks (`label`, `saidAtMs`, `segment`, `fromUnvoiced` …) and `seq`;
+ * - "phrase" the phrase, its marks (`label`, `saidAtMs`, `segment`, `fromUnvoiced` …), `seq`;
  * - "discard" `{ seq, part, partStart?, length?, why?, segment? }`;
  * - "notHeard" `{ seq, part, start, length, reason, segment? }`;
  * - "missing" `{ seq, part, last, from, to }`;
@@ -28,7 +28,12 @@ export function sortMessage(message, emit) {
   switch (message?.kind) {
     case "live": {
       const live = message.live ?? {};
-      emit("liveWords", { part: live.part, settled: live.settled ?? "", moving: live.moving ?? "", text: liveText(live) });
+      emit("liveWords", {
+        part: live.part,
+        settled: live.settled ?? "",
+        moving: live.moving ?? "",
+        text: liveText(live),
+      });
       return "liveWords";
     }
     case "event":

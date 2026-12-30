@@ -6,7 +6,13 @@ export class FakeHandle {
     this.dictationId = dictationId;
     this.role = role;
     this.current = { kind: "connecting", attempt: 0 };
-    this.listeners = { state: new Set(), message: new Set(), level: new Set(), mark: new Set(), stop: new Set() };
+    this.listeners = {
+      state: new Set(),
+      message: new Set(),
+      level: new Set(),
+      mark: new Set(),
+      stop: new Set(),
+    };
     this.calls = [];
     this.left = false;
   }
@@ -93,7 +99,10 @@ export function fakeEngine() {
 export function baseOptions(more = {}) {
   return {
     hubUrl: "https://speech.example.org",
-    ticket: async (dictationId) => ({ token: `ticket-${dictationId ?? "open"}`, expiresInMs: 60_000 }),
+    ticket: async (dictationId) => ({
+      token: `ticket-${dictationId ?? "open"}`,
+      expiresInMs: 60_000,
+    }),
     dictationFor: async (target) => `d-${target.note ?? "x"}`,
     person: { id: "person-1" },
     ...more,

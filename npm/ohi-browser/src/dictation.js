@@ -85,15 +85,16 @@ export class OhiDictation {
   }
 
   fromState(state) {
-    if (!HANDING.has(state?.kind)) this.clear("handingOver");
-    if (SETTLED.has(state?.kind)) this.clear("draining");
+    if (!HANDING.has(state?.kind)) this.clear("handingOver", false);
+    if (SETTLED.has(state?.kind)) this.clear("draining", false);
     this.emit("status", this.describe());
   }
 
   fromMessage(message) {
     sortMessage(message, (kind, value) => {
       if (kind === "handingOver") this.hold("handingOver", value, (value.waitMs ?? 1500) + 5000);
-      else if (kind === "goAway") this.hold("draining", value, (value.retryAfterMs ?? 1000) + 10_000);
+      else if (kind === "goAway")
+        this.hold("draining", value, (value.retryAfterMs ?? 1000) + 10_000);
       else if (kind === "refusal" && value.kind === "draining") {
         this.hold("draining", value, (value.retryAfterMs ?? 1000) + 10_000);
       } else if (kind === "readiness") {

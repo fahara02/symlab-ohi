@@ -34,7 +34,10 @@ test("every tab state has a plain message, and a host may replace any text", () 
     assert.equal(said.state, state);
     assert.ok(["ok", "info", "warn", "error"].includes(said.tone), state.kind);
   }
-  assert.equal(describe({ kind: "offline", keptParts: 2 }, { offline: "Hors ligne" }).text, "Hors ligne");
+  assert.equal(
+    describe({ kind: "offline", keptParts: 2 }, { offline: "Hors ligne" }).text,
+    "Hors ligne",
+  );
   assert.equal(describe({ kind: "mystery" }).text, "mystery");
 });
 
@@ -45,13 +48,22 @@ test("a lost microphone, a handover, a drain and each way of ending have their o
   assert.match(lost.text, /muted/);
   assert.equal(lost.tone, "warn");
   const speaking = { kind: "speaking", part: 2, offset: 0, heardAtMs: 5 };
-  assert.equal(describe(speaking, MESSAGES, 0, { handingOver: { waitMs: 1500 } }).key, "handingOver");
+  assert.equal(
+    describe(speaking, MESSAGES, 0, { handingOver: { waitMs: 1500 } }).key,
+    "handingOver",
+  );
   assert.equal(describe({ kind: "replaced" }, MESSAGES, 0, { handingOver: {} }).key, "replaced");
-  const draining = describe({ kind: "connecting", attempt: 1 }, MESSAGES, 0, { draining: { retryAfterMs: 900 } });
+  const draining = describe({ kind: "connecting", attempt: 1 }, MESSAGES, 0, {
+    draining: { retryAfterMs: 900 },
+  });
   assert.equal(draining.key, "draining");
   assert.equal(describe({ kind: "editing" }, MESSAGES, 0, { draining: {} }).key, "editing");
   const reasons = { revoked: "endedRevoked", gone: "endedGone", refused: "endedRefused" };
-  Object.assign(reasons, { journalFailed: "endedJournalFailed", soundStopped: "endedSoundStopped", left: "ended" });
+  Object.assign(reasons, {
+    journalFailed: "endedJournalFailed",
+    soundStopped: "endedSoundStopped",
+    left: "ended",
+  });
   for (const [reason, key] of Object.entries(reasons)) {
     assert.equal(describe({ kind: "ended", reason, detail: "consentWithdrawn" }).key, key, reason);
   }
@@ -63,14 +75,20 @@ test("listening says how long it has been quiet, on the page's own clock", () =>
   const speaking = { kind: "speaking", part: 0, offset: 0, heardAtMs: 123456 };
   assert.equal(describe(speaking, MESSAGES, 4_000, { heardAt: 1_000 }).quietMs, 3_000);
   assert.equal(describe(speaking, MESSAGES, 4_000).quietMs, undefined);
-  assert.equal(describe({ kind: "editing" }, MESSAGES, 4_000, { heardAt: 1_000 }).quietMs, undefined);
+  assert.equal(
+    describe({ kind: "editing" }, MESSAGES, 4_000, { heardAt: 1_000 }).quietMs,
+    undefined,
+  );
 });
 
 // covers: REQ-OHI-BROWSER-004
 test("voice processing the browser forced on is a notice naming it", () => {
   const state = { kind: "speaking", part: 0, offset: 0, heardAtMs: null };
   assert.equal(processingNotice(state), null);
-  const forced = processingNotice({ ...state, processingForced: ["echoCancellation", "autoGainControl"] });
+  const forced = processingNotice({
+    ...state,
+    processingForced: ["echoCancellation", "autoGainControl"],
+  });
   assert.equal(forced.key, "processingForced");
   assert.match(forced.text, /echo cancellation and automatic gain/);
   assert.equal(processingNotice({ kind: "paused", processingForced: ["noiseSuppression"] }), null);
@@ -88,20 +106,36 @@ test("readiness is counted in parts and said in words", () => {
     shownNotPlaced: [],
     instructions: [],
     notHeard: [4],
-    missing: [{ first: 2, last: 3 }, { first: 9, last: 9 }],
+    missing: [
+      { first: 2, last: 3 },
+      { first: 9, last: 9 },
+    ],
     beingHeard: [10, 11],
     awaited: { first: 12, last: 14 },
   };
   const said = describeReadiness(readiness);
   assert.deepEqual([said.missing, said.notHeard, said.beingHeard, said.awaited], [3, 1, 2, 3]);
-  assert.deepEqual(said.notices.map((n) => n.text), [
-    "3 parts never arrived",
-    "1 part could not be heard",
-    "2 parts being heard",
-    "Waiting for 3 parts",
-  ]);
-  const ready = describeReadiness({ ...readiness, ready: true, notHeard: [], missing: [], beingHeard: [], awaited: null });
-  assert.deepEqual(ready.notices.map((n) => n.key), ["ready"]);
+  assert.deepEqual(
+    said.notices.map((n) => n.text),
+    [
+      "3 parts never arrived",
+      "1 part could not be heard",
+      "2 parts being heard",
+      "Waiting for 3 parts",
+    ],
+  );
+  const ready = describeReadiness({
+    ...readiness,
+    ready: true,
+    notHeard: [],
+    missing: [],
+    beingHeard: [],
+    awaited: null,
+  });
+  assert.deepEqual(
+    ready.notices.map((n) => n.key),
+    ["ready"],
+  );
   assert.equal(partsIn([]), 0);
 });
 

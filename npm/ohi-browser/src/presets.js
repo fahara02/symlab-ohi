@@ -40,14 +40,24 @@ const holdToTalk = Object.freeze({
  * `open(target)` asks for when the host names no role.
  */
 export const PRESETS = Object.freeze({
-  dictation: Object.freeze({ name: "dictation", profile: "dictation", role: "speaker", cutting: dictation }),
+  dictation: Object.freeze({
+    name: "dictation",
+    profile: "dictation",
+    role: "speaker",
+    cutting: dictation,
+  }),
   conversation: Object.freeze({
     name: "conversation",
     profile: "conversation",
     role: "speaker",
     cutting: conversation,
   }),
-  "hold-to-talk": Object.freeze({ name: "hold-to-talk", profile: "hold", role: "speaker", cutting: holdToTalk }),
+  "hold-to-talk": Object.freeze({
+    name: "hold-to-talk",
+    profile: "hold",
+    role: "speaker",
+    cutting: holdToTalk,
+  }),
 });
 
 /** Older names still read. */
@@ -63,16 +73,20 @@ const ROLES = ["speaker", "editor", "viewer"];
 export function resolvePreset(preset = "dictation") {
   if (typeof preset === "string") {
     const found = PRESETS[preset] ?? PRESETS[ALIASES[preset]];
-    if (!found) throw new TypeError(`preset: no preset named ${preset} (${Object.keys(PRESETS).join(", ")})`);
+    if (!found)
+      throw new TypeError(`preset: no preset named ${preset} (${Object.keys(PRESETS).join(", ")})`);
     return found;
   }
-  if (preset === null || typeof preset !== "object") throw new TypeError("preset: a name or an object");
+  if (preset === null || typeof preset !== "object")
+    throw new TypeError("preset: a name or an object");
   const own = "cutting" in preset ? preset : { cutting: preset };
   if (own.cutting !== "engine" && (own.cutting === null || typeof own.cutting !== "object")) {
     throw new TypeError('preset.cutting: a cut policy or "engine"');
   }
-  if (own.role !== undefined && !ROLES.includes(own.role)) throw new TypeError(`preset.role: one of ${ROLES.join(", ")}`);
-  if (own.profile !== undefined && typeof own.profile !== "string") throw new TypeError("preset.profile: a string");
+  if (own.role !== undefined && !ROLES.includes(own.role))
+    throw new TypeError(`preset.role: one of ${ROLES.join(", ")}`);
+  if (own.profile !== undefined && typeof own.profile !== "string")
+    throw new TypeError("preset.profile: a string");
   return Object.freeze({
     name: own.name ?? "custom",
     profile: own.profile ?? null,

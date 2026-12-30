@@ -54,7 +54,11 @@ export class Notices {
   journal(event) {
     switch (event?.kind) {
       case "keyLost":
-        return this.set(`keyLost:${event.dictationId}`, "keyLost", { parts: event.parts, bytes: event.bytes, dictationId: event.dictationId });
+        return this.set(`keyLost:${event.dictationId}`, "keyLost", {
+          parts: event.parts,
+          bytes: event.bytes,
+          dictationId: event.dictationId,
+        });
       case "evicted":
         return this.set("evicted", "evicted", { whole: event.whole, dictations: event.dictations });
       case "quotaLow":

@@ -158,7 +158,11 @@ export function describe(state, messages = MESSAGES, now = Date.now(), overlay =
 export function processingNotice(state, messages = MESSAGES) {
   const forced = state?.kind === "speaking" ? state.processingForced : null;
   if (!forced?.length) return null;
-  return message("processingForced", { which: words(forced.map((p) => PROCESSING[p] ?? p)), forced }, messages);
+  return message(
+    "processingForced",
+    { which: words(forced.map((p) => PROCESSING[p] ?? p)), forced },
+    messages,
+  );
 }
 
 /** Parts in runs `{ first, last }`, both included. */
@@ -184,7 +188,16 @@ export function describeReadiness(readiness, messages = MESSAGES) {
   if (beingHeard > 0) notices.push(message("beingHeard", { n: beingHeard }, messages));
   if (awaited > 0) notices.push(message("awaited", { n: awaited }, messages));
   if (readiness.ready) notices.push(message("ready", {}, messages));
-  return { ready: readiness.ready === true, broken: readiness.broken === true, missing, notHeard, beingHeard, awaited, notices, readiness };
+  return {
+    ready: readiness.ready === true,
+    broken: readiness.broken === true,
+    missing,
+    notHeard,
+    beingHeard,
+    awaited,
+    notices,
+    readiness,
+  };
 }
 
 /** A refusal's message, by its code (`ShrutiBrowserError.code`); others are `error`. */
