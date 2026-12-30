@@ -8,6 +8,7 @@
 // drive paths. Prints one line per rule and every breach under it; exits 1 when any rule fails.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -184,11 +185,27 @@ export function parseWords(text) {
   return linesOf(text).map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
 }
 
-/** A matcher of the words, case-insensitive, whole words, plain or with -s/-es. */
-export function wordMatcher(words) {
-  if (words.length === 0) return null;
-  const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return new RegExp(`\\b(?:${escaped.join("|")})(?:s|es)?\\b`, "gi");
+/** The SHA-256 of a word, lower-cased: how tools/forbidden.txt keeps the words unwritten. */
+export function wordDigest(word) {
+  return createHash("sha256").update(word.toLowerCase()).digest("hex");
+}
+
+/**
+ * A matcher of the words, case-insensitive, whole words, plain or with -s/-es. Each entry is a
+ * word's digest (64 hex digits, as tools/forbidden.txt holds them) or a plain word.
+ */
+export function wordMatcher(entries) {
+  if (entries.length === 0) return null;
+  const digests = new Set(entries.map((entry) =>
+    /^[0-9a-f]{64}$/.test(entry) ? entry : wordDigest(entry)));
+  return { digests };
+}
+
+/** Whether a word, or its stem without -s or -es, is one of the matcher's. */
+function isForbidden(word, matcher) {
+  const lower = word.toLowerCase();
+  const stems = [lower, lower.replace(/s$/, ""), lower.replace(/es$/, "")];
+  return stems.some((stem) => stem && matcher.digests.has(wordDigest(stem)));
 }
 
 const IPV4 = /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)/g;
@@ -197,8 +214,8 @@ const DRIVE_PATH = /(?<![\w])[A-Za-z]:[\\/]/g;
 /** What one line holds that it must not: forbidden words, IPv4 literals, drive paths. */
 export function findingsInLine(line, matcher) {
   const found = [];
-  for (const match of matcher ? line.matchAll(matcher) : []) {
-    found.push(`forbidden word "${match[0]}"`);
+  for (const [word] of matcher ? line.matchAll(/[A-Za-z]+/g) : []) {
+    if (isForbidden(word, matcher)) found.push(`forbidden word "${word}"`);
   }
   for (const [address] of line.matchAll(IPV4)) {
     const octets = address.split(".").map(Number);

@@ -1,5 +1,6 @@
 // Tests of tools/check.js. The words used here are stand-ins; the real list stays in
-// tools/forbidden.txt. Addresses and drive paths are built from parts so this file passes the scan.
+// tools/forbidden.txt as digests. Addresses and drive paths are built from parts so this file
+// passes the scan.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

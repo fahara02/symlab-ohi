@@ -1,14 +1,20 @@
-# Words that must not appear anywhere in this repository or in its commit messages.
-# tools/check.js reads this file; the file itself is the only place they may be written.
-# One word per line, matched case-insensitively as a whole word, plain or with -s/-es.
-redacted
-redacted
-redacted
-redacted
-redacted
-redacted
-redacted
-redacted
-redacted
-redacted
-redacted
+# The words that must not appear anywhere in this repository or in its commit messages, kept as
+# the SHA-256 of each word in lower case, so the list itself writes none of them.
+# tools/check.js reads this file and matches whole words, case-insensitively, plain or with -s/-es.
+# To add a word: node -e "console.log(require('node:crypto').createHash('sha256').update('word').digest('hex'))"
+8afe3c83decffdf6dc48597a3f1a52be7c6e2b97b4bdf3b15e20a87a1f657f01
+2295ff7a8bd8b3f2884c6482146e3ded0417f72072c079fbe223e13e83a0388e
+72f4be89d6ebab1496e21e38bcd7c8ca0a68928af3081ad7dff87e772eb350c2
+bbfeb74a4b4216dfd0f7b10edf5743e6781e9f8ac7888a3392878a52c821a3b1
+98569e7e9080addd9e387d4674b33830a6c516ea67a150b1f2aae304e17f7b06
+948dbde67a8ef961ee8b24e10eac195791e61a4460cc984ce509210979d7539c
+a82ce870f999b01b17b9135b72d1f4b6d31217aec9cbee69d5bfc9659018ca06
+f56c68f42cb42511dd16882d80fb852b44126eb19210785ad23dd16ad2273032
+f4a85a7509a0a75611ef39490ee09cc3dc1ae2ec47811c4f858a2fed4ae1cb20
+758768c3ca261d8585e6b015f3347600da49407c3cf17f0a158c4e3487f772f4
+b54e2b152c2135f45dfca42c67ec11c8a8d6076f1796f3deaa64a752c1d4efa8
+725949a1f8218e8d1997d92ac8125184b2c8ede6bdb436bfb955b07edd64476e
+5e00ec5a135796007ee0f28b5d1f53215367ca6a041314046b0d0371d8156b13
+597dd69f963769598b981a6a5a4b2c47263282300e8ac860ba64a4f5dcaa4660
+4bf341edca09a065866259918fd34a1febebfcd7f94188eb8d126df9b68c69d6
+73882f47ffcad29e85d90108338e60bbf00a2f52e6a78500f6a7c54b3940684b

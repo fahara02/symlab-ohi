@@ -34,7 +34,8 @@ test("a ticket works once", async () => { … });
 ```
 
 **Words.** This repository is public and its examples are neutral. The scan reads every file but
-`tools/forbidden.txt` and every commit message back to the root commit. Only `127.0.0.1` and
+`tools/forbidden.txt` and every commit message back to the root commit. That file keeps each
+word only as its SHA-256 (lower case), so the list itself names none of them. Only `127.0.0.1` and
 `0.0.0.0` may appear as addresses: write a host name such as `hub.internal` or `host.example`
 instead, and relative paths instead of paths on one machine. Product and customer names do not
 belong here either. `npm run check:words` runs this scan alone; run it before you push, because a
