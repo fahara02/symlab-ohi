@@ -1,0 +1,14 @@
+# Words that must not appear anywhere in this repository or in its commit messages.
+# tools/check.js reads this file; the file itself is the only place they may be written.
+# One word per line, matched case-insensitively as a whole word, plain or with -s/-es.
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
