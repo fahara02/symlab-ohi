@@ -53,6 +53,17 @@ The first test build of Ohi 1.0, on npm's `next` tag. It pins Shruti 1.1.0-rc.9.
   pinned `shruti-server`; and a release workflow that publishes each package not yet on npm and
   creates the GitHub Release from this file.
 - `README.md`, `DESIGN.md`, `CONTRIBUTING.md` and `SECURITY.md` for 1.0.
+- Also in this build:
+  - ohi-host: `AdminClient` failures are typed `refused` (final) or `unavailable` (retry, with
+    `retryAfterMs` while the hub drains); drain, readyz, live switch, duplicates and metrics.
+  - ohi-host: the committer reads every event kind typed (discard ranges, notHeard `unvoiced`,
+    `segment`, `missing` with its range) and hands on reports (lostOnDevice, deviceStats, alert)
+    once; unknown kinds pass through.
+  - ohi-host: `fileArchive` and `smritiArchive` sound archives; Nadi helpers; optional Nighantu
+    vocabulary ranking and term proposals (`onTerms`), numbers and units matched only exactly.
+  - ohi-browser: `hub: "1.1" | "1.0"` sets every bridge option for the hub in use at once.
+  - ohi-conformance: `npx ohi-conformance <url>`, 29 checks with ids.
+  - A demo with no provider keys: `npm run demo` starts a scripted hub, a binding and a page.
 
 ### Changed
 
