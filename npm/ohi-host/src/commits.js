@@ -7,7 +7,11 @@
 
 /** Reports the hub gives in a pull, each once. */
 export const REPORT_KINDS = Object.freeze([
-  "lost", "soundNotForwarded", "lostOnDevice", "deviceStats", "alert",
+  "lost",
+  "soundNotForwarded",
+  "lostOnDevice",
+  "deviceStats",
+  "alert",
 ]);
 
 /** How a part can end: every part of a dictation ends as exactly one of these. */
@@ -24,9 +28,12 @@ export function classify(item) {
   if (typeof item.kind === "string" && item.kind !== "") return "report";
   const event = item.event;
   const fine =
-    typeof item.dictationId === "string" && item.dictationId !== "" &&
-    Number.isSafeInteger(item.seq) && item.seq >= 1 &&
-    event !== null && typeof event === "object";
+    typeof item.dictationId === "string" &&
+    item.dictationId !== "" &&
+    Number.isSafeInteger(item.seq) &&
+    item.seq >= 1 &&
+    event !== null &&
+    typeof event === "object";
   return fine ? "event" : "malformed";
 }
 
@@ -46,9 +53,24 @@ export function describe(commit) {
     tenant: commit.tenant ?? null,
     onBehalfOf: commit.onBehalfOf ?? null,
     traceparent: commit.traceparent ?? null,
-    part: null, last: null, ending: null, start: null, length: null, from: null, to: null,
-    why: null, reason: null, unvoiced: false, fromUnvoiced: false, segment: null,
-    soundSha256: null, rehomedFrom: null, label: null, saidAtMs: null, text: null, known: true,
+    part: null,
+    last: null,
+    ending: null,
+    start: null,
+    length: null,
+    from: null,
+    to: null,
+    why: null,
+    reason: null,
+    unvoiced: false,
+    fromUnvoiced: false,
+    segment: null,
+    soundSha256: null,
+    rehomedFrom: null,
+    label: null,
+    saidAtMs: null,
+    text: null,
+    known: true,
   };
   const read = READERS[view.kind];
   if (read) read(view, event);
@@ -61,29 +83,47 @@ const pick = (value) => (value === undefined ? null : value);
 const READERS = {
   phrase(view, { phrase = {} }) {
     Object.assign(view, {
-      ending: "phrase", part: pick(phrase.part), start: pick(phrase.start),
-      length: pick(phrase.length), text: pick(phrase.text), fromUnvoiced: phrase.fromUnvoiced === true,
-      segment: pick(phrase.segment), soundSha256: pick(phrase.soundSha256),
-      rehomedFrom: pick(phrase.rehomedFrom), label: pick(phrase.label), saidAtMs: pick(phrase.saidAtMs),
+      ending: "phrase",
+      part: pick(phrase.part),
+      start: pick(phrase.start),
+      length: pick(phrase.length),
+      text: pick(phrase.text),
+      fromUnvoiced: phrase.fromUnvoiced === true,
+      segment: pick(phrase.segment),
+      soundSha256: pick(phrase.soundSha256),
+      rehomedFrom: pick(phrase.rehomedFrom),
+      label: pick(phrase.label),
+      saidAtMs: pick(phrase.saidAtMs),
     });
   },
   notHeard(view, { notHeard = {} }) {
     Object.assign(view, {
-      ending: "notHeard", part: pick(notHeard.part), start: pick(notHeard.start),
-      length: pick(notHeard.length), reason: pick(notHeard.reason),
-      unvoiced: notHeard.reason === "unvoiced", segment: pick(notHeard.segment),
+      ending: "notHeard",
+      part: pick(notHeard.part),
+      start: pick(notHeard.start),
+      length: pick(notHeard.length),
+      reason: pick(notHeard.reason),
+      unvoiced: notHeard.reason === "unvoiced",
+      segment: pick(notHeard.segment),
     });
   },
   discarded(view, event) {
     Object.assign(view, {
-      ending: "discarded", part: pick(event.part), start: pick(event.partStart),
-      length: pick(event.length), why: pick(event.why), segment: pick(event.segment),
+      ending: "discarded",
+      part: pick(event.part),
+      start: pick(event.partStart),
+      length: pick(event.length),
+      why: pick(event.why),
+      segment: pick(event.segment),
     });
   },
   missing(view, { missing = {} }) {
     Object.assign(view, {
-      ending: "missing", part: pick(missing.part), last: pick(missing.last),
-      from: pick(missing.from), to: pick(missing.to),
+      ending: "missing",
+      part: pick(missing.part),
+      last: pick(missing.last),
+      from: pick(missing.from),
+      to: pick(missing.to),
     });
   },
   lateText(view, event) {
@@ -93,9 +133,25 @@ const READERS = {
 
 /** Event kinds read as they are, without a part ending. */
 const KNOWN = new Set([
-  "started", "rebuilt", "languageSet", "focusSet", "paused", "unpaused", "undone", "edited",
-  "placed", "asked", "answered", "stopping", "leftNotPlaced", "spoken", "corrected",
-  "notCarriedOut", "placeAsked", "fieldAdded", "finished",
+  "started",
+  "rebuilt",
+  "languageSet",
+  "focusSet",
+  "paused",
+  "unpaused",
+  "undone",
+  "edited",
+  "placed",
+  "asked",
+  "answered",
+  "stopping",
+  "leftNotPlaced",
+  "spoken",
+  "corrected",
+  "notCarriedOut",
+  "placeAsked",
+  "fieldAdded",
+  "finished",
 ]);
 
 /**

@@ -17,13 +17,21 @@ export class StoreError extends Error {
   }
 }
 
-/** A marker in memory: for tests and for a binding whose store dedupes by itself. */
-export function memoryMarker(initial = {}) {
-  const marks = new Map(Object.entries(initial));
+/**
+ * A store in memory, for tests and examples: `storeBatch` and `lastSeq` as a database would give
+ * them, with every event kept by `(dictationId, seq)`. A real host writes to its own database.
+ */
+export function memoryStore(initial = {}) {
+  const lastSeqs = new Map(Object.entries(initial));
+  const events = [];
   return {
-    marks,
-    get: async (dictationId) => marks.get(dictationId) ?? 0,
-    set: async (dictationId, seq) => void marks.set(dictationId, Math.max(marks.get(dictationId) ?? 0, seq)),
+    events,
+    lastSeqs,
+    lastSeq: async (dictationId) => lastSeqs.get(dictationId) ?? 0,
+    storeBatch: async (batch, marker) => {
+      events.push(...batch);
+      lastSeqs.set(marker.dictationId, marker.seq);
+    },
   };
 }
 
@@ -37,31 +45,30 @@ const sleep = (ms, signal) =>
 /**
  * Options:
  * - admin: an AdminClient (or anything with `pull`, `ack` and, optionally, `duplicates`)
- * - store(commit, view): the binding's write of one event, or
- * - storeBatch({ dictationId, commits, views }): every new event of one dictation, in seq order,
- *   to write in ONE transaction together with the binding's marker
- * - marker: `{ get(dictationId) → seq | 0, set(dictationId, seq) }`, kept durably beside the
- *   store (with `storeBatch`, `set` is not called: the batch writes the marker itself)
+ * - storeBatch(events, marker): every new event of one dictation, in seq order, each with its
+ *   typed reading as `view`; the host writes them and `marker` (`{ dictationId, seq }`, its
+ *   last_event_seq) in ONE database transaction. The ack is sent only after it resolves.
+ * - lastSeq(dictationId) → the last_event_seq the host's database holds (0 for none)
  * - report(item): reports, each once (see nadiReports); failures are kept and tried again
  * - terms: a termMatcher, and onTerms(found): term proposals for each stored phrase
  * - onError(error): a round, a report or a term match that failed
  * - tenant, max (200), waitMs (20 s), firstPauseMs (1 s), maxPauseMs (60 s), reportsKeptMax
  *
- * `store` (or `storeBatch`) may resolve with `"duplicate"` (or, for a batch, `{ duplicates }`)
- * when the binding found an event already kept under another key (a re-homed phrase): it is
- * counted as a duplicate refused, which the committer reports to the hub (P7).
+ * Delivery is at least once: after a crash before the ack the same events come again, and
+ * `lastSeq` skips them. Store phrases idempotently by `(dictationId, part)` too (`phraseKey`),
+ * so a part heard again after a re-home is kept once. `storeBatch` may resolve with
+ * `{ duplicates }`, phrases it found already kept: they are reported to the hub (P7).
  */
 export class Committer {
   constructor(options) {
-    const { admin, store, storeBatch, marker, report = () => {}, terms, onTerms } = options;
+    const { admin, storeBatch, lastSeq, report = () => {}, terms, onTerms } = options;
     if (!admin || typeof admin.pull !== "function" || typeof admin.ack !== "function") {
       throw new TypeError("admin is required");
     }
-    if (!store === !storeBatch) throw new TypeError("give exactly one of store or storeBatch");
-    if (typeof marker?.get !== "function" || (store && typeof marker.set !== "function")) {
-      throw new TypeError("marker { get, set } is required (get alone with storeBatch)");
-    }
-    Object.assign(this, { admin, store, storeBatch, marker, report, terms, onTerms });
+    if (typeof storeBatch !== "function")
+      throw new TypeError("storeBatch(events, marker) is required");
+    if (typeof lastSeq !== "function") throw new TypeError("lastSeq(dictationId) is required");
+    Object.assign(this, { admin, storeBatch, lastSeq, report, terms, onTerms });
     this.onError = options.onError ?? (() => {});
     this.tenant = options.tenant;
     this.max = options.max ?? 200;
@@ -100,7 +107,12 @@ export class Committer {
   async roundOnce(signal) {
     const retry = this.pending.splice(0);
     let reports = await this.handOn(retry);
-    const items = await this.admin.pull({ tenant: this.tenant, max: this.max, waitMs: this.waitMs, signal });
+    const items = await this.admin.pull({
+      tenant: this.tenant,
+      max: this.max,
+      waitMs: this.waitMs,
+      signal,
+    });
     const byDictation = new Map();
     const fresh = [];
     for (const item of items) {
@@ -143,49 +155,33 @@ export class Committer {
     return handed;
   }
 
-  /** Stores one dictation's new events; pushes its ack. */
+  /** Stores one dictation's new events in one batch; pushes its ack. */
   async dictation(dictationId, commits, acks) {
     const bySeq = new Map(commits.map((c) => [c.seq, c]));
     const ordered = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
-    const done = Number((await this.marker.get(dictationId)) ?? 0);
+    const done = Number((await this.lastSeq(dictationId)) ?? 0);
     const news = ordered.filter((c) => c.seq > done);
     const skipped = ordered.length - news.length;
     this.duplicates.refused += skipped;
     if (news.length > 0 && news[0].seq !== done + 1) {
       await this.handOn([{ kind: "ohi.seqGap", dictationId, after: done, next: news[0].seq }]);
     }
-    let reached = ordered.length > 0 && ordered[0].seq <= done ? Math.min(done, ordered.at(-1).seq) : 0;
-    let stored = 0;
+    let reached = skipped > 0 ? ordered[skipped - 1].seq : 0;
     let error = null;
-    try {
-      if (this.storeBatch) {
-        if (news.length > 0) await this.batch(dictationId, news);
-        stored = news.length;
-        if (news.length > 0) reached = news.at(-1).seq;
-      } else {
-        for (const commit of news) {
-          await this.one(commit);
-          stored += 1;
-          reached = commit.seq;
-        }
+    if (news.length > 0) {
+      try {
+        const events = news.map((commit) => ({ ...commit, view: describe(commit) }));
+        const outcome = await this.storeBatch(events, { dictationId, seq: news.at(-1).seq });
+        if (Number.isSafeInteger(outcome?.duplicates))
+          this.duplicates.refused += outcome.duplicates;
+        reached = news.at(-1).seq;
+      } catch (caught) {
+        error = caught;
       }
-    } catch (caught) {
-      error = caught;
     }
     if (reached > 0) acks.push({ dictationId, seq: reached });
-    await this.matchTerms(news.slice(0, stored));
-    return { stored, skipped, error };
-  }
-
-  async one(commit) {
-    const outcome = await this.store(commit, describe(commit));
-    await this.marker.set(commit.dictationId, commit.seq);
-    if (outcome === "duplicate") this.duplicates.refused += 1;
-  }
-
-  async batch(dictationId, commits) {
-    const outcome = await this.storeBatch({ dictationId, commits, views: commits.map(describe) });
-    if (Number.isSafeInteger(outcome?.duplicates)) this.duplicates.refused += outcome.duplicates;
+    if (!error) await this.matchTerms(news);
+    return { stored: error ? 0 : news.length, skipped, error };
   }
 
   /** Term proposals for the stored phrases; a failure is told, never fatal. */

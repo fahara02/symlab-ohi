@@ -7,14 +7,29 @@
 export class AdminError extends Error {
   constructor(status, body, { retryAfterMs = null, cause } = {}) {
     const problem = typeof body?.problem === "string" ? body.problem : null;
-    super(status === 0 ? `admin call failed: ${cause?.message ?? "unreachable"}`
-      : `admin call answered ${status}${problem ? ` (${problem})` : ""}`, { cause });
+    super(
+      status === 0
+        ? `admin call failed: ${cause?.message ?? "unreachable"}`
+        : `admin call answered ${status}${problem ? ` (${problem})` : ""}`,
+      { cause },
+    );
     this.name = "AdminError";
     this.status = status;
     this.body = body;
     this.problem = problem;
     this.path = typeof body?.path === "string" ? body.path : null;
-    this.retryAfterMs = retryAfterMs ?? (Number.isSafeInteger(body?.retryAfterMs) ? body.retryAfterMs : null);
+    this.retryAfterMs =
+      retryAfterMs ?? (Number.isSafeInteger(body?.retryAfterMs) ? body.retryAfterMs : null);
+  }
+
+  /**
+   * `"unavailable"`: worth sending again (unreachable, a timeout, a 5xx, 429, draining);
+   * `"refused"`: the hub said no, and the same call will be refused again.
+   */
+  get kind() {
+    return this.status === 0 || this.status >= 500 || this.status === 429
+      ? "unavailable"
+      : "refused";
   }
 
   /** The hub is draining: try again after `retryAfterMs`. */
@@ -22,10 +37,32 @@ export class AdminError extends Error {
     return this.status === 503 && this.problem === "draining";
   }
 
-  /** Worth sending again: unreachable, a timeout, a 5xx, or draining. */
+  /** Worth sending again. */
   get retryable() {
-    return this.status === 0 || this.status >= 500 || this.status === 429;
+    return this.kind === "unavailable";
   }
+}
+
+/** The hub said no: final for this call (400, 401, 403, 404, 409). */
+export class AdminRefused extends AdminError {
+  constructor(...args) {
+    super(...args);
+    this.name = "AdminRefused";
+  }
+}
+
+/** The hub could not answer now: send the same call again later (see `retryAfterMs`). */
+export class AdminUnavailable extends AdminError {
+  constructor(...args) {
+    super(...args);
+    this.name = "AdminUnavailable";
+  }
+}
+
+/** The typed error for a status: AdminUnavailable or AdminRefused. */
+export function adminError(status, body, options) {
+  const unavailable = status === 0 || status >= 500 || status === 429;
+  return new (unavailable ? AdminUnavailable : AdminRefused)(status, body, options);
 }
 
 const retryAfter = (response) => {
@@ -66,9 +103,16 @@ export class AdminClient {
   async call(method, path, body, { timeoutMs = this.timeoutMs, signal } = {}) {
     const headers = { authorization: `Bearer ${this.token}` };
     if (body !== undefined) headers["content-type"] = "application/json";
-    const text = await this.send(`${this.base}${path}`, {
-      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-    }, timeoutMs, signal);
+    const text = await this.send(
+      `${this.base}${path}`,
+      {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      timeoutMs,
+      signal,
+    );
     return text.json;
   }
 
@@ -78,7 +122,7 @@ export class AdminClient {
     try {
       response = await this.fetch(url, { ...init, signal: AbortSignal.any(signals) });
     } catch (cause) {
-      throw new AdminError(0, null, { cause });
+      throw adminError(0, null, { cause });
     }
     const raw = await response.text();
     let json = null;
@@ -89,29 +133,40 @@ export class AdminClient {
         json = response.ok ? raw : { problem: raw.slice(0, 200) };
       }
     }
-    if (!response.ok) throw new AdminError(response.status, json, { retryAfterMs: retryAfter(response) });
+    if (!response.ok) {
+      throw adminError(response.status, json, { retryAfterMs: retryAfter(response) });
+    }
     return { status: response.status, json, raw };
   }
 
-  /** Opens a dictation for a person, with no session; resolves with its id. */
-  async open({ profile, onBehalfOf, tenant, label }) {
-    const body = { profile, onBehalfOf, tenant, ...(label === undefined ? {} : { label }) };
+  /**
+   * Opens a dictation with no session; resolves with its id. `dictation`: the host's label for
+   * it (up to 128 characters, or null); `target`: `{ onBehalfOf, tenant }`, whom it is for;
+   * `profile`: the profile's name.
+   */
+  async open(dictation, target, profile) {
+    const body = { profile, onBehalfOf: target?.onBehalfOf, tenant: target?.tenant };
+    if (dictation !== undefined && dictation !== null) body.label = dictation;
     const { dictationId } = await this.call("POST", "/v1/admin/dictations", body);
     return dictationId;
   }
 
-  /** The dictations held, filtered by person and tenant when given. */
-  async list({ onBehalfOf, tenant } = {}) {
+  /** The dictations held, for a target `{ onBehalfOf?, tenant? }` (every one without). */
+  async dictations(target = {}) {
     const query = new URLSearchParams();
-    if (onBehalfOf) query.set("onBehalfOf", onBehalfOf);
-    if (tenant) query.set("tenant", tenant);
+    if (target.onBehalfOf) query.set("onBehalfOf", target.onBehalfOf);
+    if (target.tenant) query.set("tenant", target.tenant);
     const answer = await this.call("GET", `/v1/admin/dictations${query.size ? `?${query}` : ""}`);
     return answer?.dictations ?? [];
   }
 
   /** Ends a dictation; its sessions close as revoked with the reason. */
   async end(dictationId, reason) {
-    await this.call("POST", `/v1/admin/dictations/${id(dictationId)}/end`, reason ? { reason } : {});
+    await this.call(
+      "POST",
+      `/v1/admin/dictations/${id(dictationId)}/end`,
+      reason ? { reason } : {},
+    );
   }
 
   /** Lets a person have roles on one dictation, until `untilMs` when given. */
@@ -119,8 +174,11 @@ export class AdminClient {
     await this.call("POST", "/v1/admin/grants", { dictationId, person, roles, untilMs });
   }
 
-  /** Takes a grant back: the person's sessions there end at once, with the reason. */
-  async revoke({ dictationId, person, reason }) {
+  /**
+   * Takes a grant back: the person's sessions there end at once, closed as revoked with the
+   * reason (up to 64 letters, digits, `-` or `_`).
+   */
+  async revoke({ dictationId, person }, reason) {
     await this.call("DELETE", "/v1/admin/grants", { dictationId, person, reason });
   }
 
@@ -129,7 +187,8 @@ export class AdminClient {
     const query = new URLSearchParams({ max: String(max), waitMs: String(waitMs) });
     if (tenant) query.set("tenant", tenant);
     const answer = await this.call("GET", `/v1/admin/commits?${query}`, undefined, {
-      timeoutMs: this.timeoutMs + waitMs, signal,
+      timeoutMs: this.timeoutMs + waitMs,
+      signal,
     });
     return Array.isArray(answer?.commits) ? answer.commits : [];
   }
@@ -164,7 +223,11 @@ export class AdminClient {
     if (!this.healthBase) throw new TypeError("healthUrl is required for health and metrics");
     const headers = token ? { authorization: `Bearer ${token}` } : {};
     try {
-      return await this.send(`${this.healthBase}${path}`, { method: "GET", headers }, this.timeoutMs);
+      return await this.send(
+        `${this.healthBase}${path}`,
+        { method: "GET", headers },
+        this.timeoutMs,
+      );
     } catch (error) {
       if (error.status === 503 && path !== "/metrics") return { status: 503 };
       throw error;
@@ -203,11 +266,14 @@ export function parseMetrics(text) {
     if (line === "" || line.startsWith("#")) continue;
     const found = SAMPLE.exec(line.trim());
     if (!found) continue;
+    const value =
+      found[4] === "+Inf" ? Infinity : found[4] === "-Inf" ? -Infinity : Number(found[4]);
+    if (Number.isNaN(value) && found[4] !== "NaN") continue;
     const labels = {};
     for (const [, key, value] of (found[3] ?? "").matchAll(LABEL)) {
       labels[key] = value.replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c));
     }
-    samples.push({ name: found[1], labels, value: Number(found[4]) });
+    samples.push({ name: found[1], labels, value });
   }
   const get = (name, want = {}) =>
     samples

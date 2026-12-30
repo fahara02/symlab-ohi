@@ -12,14 +12,25 @@
       "default": "./index.js"
     }
   },
-  "files": ["index.js", "index.d.ts", "src", "README.md", "LICENSE"],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "types",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
   "sideEffects": false,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "peerDependencies": {
     "@fhr-den/symlab-shruti-nighantu": ">=1.1.0-rc.9"
   },
   "peerDependenciesMeta": {
-    "@fhr-den/symlab-shruti-nighantu": { "optional": true }
+    "@fhr-den/symlab-shruti-nighantu": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@fhr-den/symlab-shruti-nighantu": "1.1.0-rc.9"

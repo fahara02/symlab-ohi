@@ -26,7 +26,9 @@ export async function loadNighantu() {
 export function withPriors(terms, priors) {
   const merged = mergePriors(priors);
   return terms.map((term) =>
-    merged.has(term.id) ? { ...term, prior: merged.get(term.id) } : { ...term, prior: priorOf(term.prior) },
+    merged.has(term.id)
+      ? { ...term, prior: merged.get(term.id) }
+      : { ...term, prior: priorOf(term.prior) },
   );
 }
 
@@ -71,13 +73,23 @@ export function termMatcher(options) {
       if (view.ending !== "phrase" || typeof view.text !== "string" || view.text.trim() === "") {
         return null;
       }
-      const who = { dictationId: view.dictationId, tenant: view.tenant, onBehalfOf: view.onBehalfOf };
+      const who = {
+        dictationId: view.dictationId,
+        tenant: view.tenant,
+        onBehalfOf: view.onBehalfOf,
+      };
       const lexicon = await lexiconFor(who);
       const proposals = lexicon.find(view.text, settings);
       if (proposals.length === 0) return null;
       return {
-        dictationId: view.dictationId, seq: view.seq, part: view.part, phraseKey: phraseKey(view),
-        text: view.text, fromUnvoiced: view.fromUnvoiced, traceparent: view.traceparent, proposals,
+        dictationId: view.dictationId,
+        seq: view.seq,
+        part: view.part,
+        phraseKey: phraseKey(view),
+        text: view.text,
+        fromUnvoiced: view.fromUnvoiced,
+        traceparent: view.traceparent,
+        proposals,
       };
     },
     /** Drops every kept lexicon, so the next match reads the terms again. */

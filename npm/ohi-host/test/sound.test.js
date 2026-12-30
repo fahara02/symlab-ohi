@@ -11,40 +11,57 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
 function sender(url, { wav, pcm }) {
-  return (headers = {}, body = wav) => fetch(url, {
-    method: "POST", body,
-    headers: Object.entries({
-      ...bearer(HOOK_TOKEN), "content-type": "audio/wav", "shruti-dictation": "d1",
-      "shruti-part": "4", "shruti-part-start": "64000", "shruti-sha256": sha(wav),
-      "shruti-sound-sha256": sha(pcm), "shruti-tenant": "t1", "shruti-onbehalfof": "p1",
-      traceparent: TRACE, ...headers,
-    }).filter(([, value]) => value !== undefined),
-  });
+  return (headers = {}, body = wav) =>
+    fetch(url, {
+      method: "POST",
+      body,
+      headers: Object.entries({
+        ...bearer(HOOK_TOKEN),
+        "content-type": "audio/wav",
+        "shruti-dictation": "d1",
+        "shruti-part": "4",
+        "shruti-part-start": "64000",
+        "shruti-sha256": sha(wav),
+        "shruti-sound-sha256": sha(pcm),
+        "shruti-tenant": "t1",
+        "shruti-onbehalfof": "p1",
+        traceparent: TRACE,
+        ...headers,
+      }).filter(([, value]) => value !== undefined),
+    });
 }
 
 // covers: REQ-OHI-HOST-016
-test("the sink answers 2xx only once kept, 410 when not wanted, 503 when the archive fails", async () => {
+test("the sink answers 204 once kept, 410 when not wanted, 503 on failure", async () => {
   const kept = [];
   const errors = [];
-  const sink = await serve(soundSink({
-    token: HOOK_TOKEN,
-    onError: (error) => errors.push(error.message),
-    archive: async (part) => {
-      if (part.dictationId === "gone") return "gone";
-      if (part.dictationId === "fail") throw new Error("store down");
-      if (part.dictationId === "odd") return "maybe";
-      kept.push(part);
-      return "kept";
-    },
-  }));
+  const sink = await serve(
+    soundSink({
+      token: HOOK_TOKEN,
+      onError: (error) => errors.push(error.message),
+      keep: async (meta, wav) => {
+        if (meta.dictationId === "gone") return 410;
+        if (meta.dictationId === "fail") throw new Error("store down");
+        if (meta.dictationId === "odd") return 200;
+        const chunks = [];
+        for await (const chunk of wav) chunks.push(chunk);
+        kept.push({ ...meta, wav: Buffer.concat(chunks) });
+        return 204;
+      },
+    }),
+  );
   const send = sender(sink.url, fakeWav());
   try {
     assert.equal((await send()).status, 204);
     const [part] = kept;
-    assert.deepEqual([part.dictationId, part.part, part.partStart, part.tenant, part.onBehalfOf],
-      ["d1", 4, 64000, "t1", "p1"]);
+    assert.deepEqual(
+      [part.dictationId, part.part, part.partStart, part.tenant, part.onBehalfOf],
+      ["d1", 4, 64000, "t1", "p1"],
+    );
     assert.equal(part.traceparent, TRACE, "the hub's trace reaches the archive");
     assert.equal(part.soundSha256, sha(fakeWav().pcm));
+    assert.ok(part.wav.equals(fakeWav().wav), "the stream holds the checked bytes");
+    assert.equal(part.bytes, fakeWav().wav.length);
     assert.equal((await send({ "shruti-dictation": "gone" })).status, 410);
     const failed = await send({ "shruti-dictation": "fail" });
     assert.deepEqual([failed.status, failed.headers.get("retry-after")], [503, "1"]);
@@ -61,7 +78,7 @@ test("the sink answers 2xx only once kept, 410 when not wanted, 503 when the arc
 // covers: REQ-OHI-HOST-016
 test("both digests are checked, and malformed names are refused before the archive", async () => {
   let calls = 0;
-  const sink = await serve(soundSink({ token: HOOK_TOKEN, archive: async () => (calls++, "kept") }));
+  const sink = await serve(soundSink({ token: HOOK_TOKEN, keep: async () => (calls++, 204) }));
   const sound = fakeWav();
   const send = sender(sink.url, sound);
   try {
@@ -86,27 +103,30 @@ test("both digests are checked, and malformed names are refused before the archi
   } finally {
     await sink.close();
   }
-  const small = await serve(soundSink({ token: null, bytesMax: 10, archive: async () => "kept" }));
+  const small = await serve(soundSink({ token: null, bytesMax: 10, keep: async () => 204 }));
   const r = await sender(small.url, sound)();
   assert.equal(r.status, 413);
   await small.close();
 });
 
 // covers: REQ-OHI-HOST-016
-test("a part posted again while its first post is being kept is kept once; a slow archive is 503", async () => {
+test("a part posted twice at once is kept once; a slow keep is 503", async () => {
   let calls = 0;
   let release;
-  const sink = await serve(soundSink({
-    token: HOOK_TOKEN, timeoutMs: 300,
-    archive: async (part, { signal }) => {
-      calls += 1;
-      if (part.dictationId === "slow") {
-        return new Promise((resolve) => signal.addEventListener("abort", () => resolve("kept")));
-      }
-      await new Promise((resolve) => (release = resolve));
-      return "kept";
-    },
-  }));
+  const sink = await serve(
+    soundSink({
+      token: HOOK_TOKEN,
+      timeoutMs: 300,
+      keep: async ({ dictationId, signal }) => {
+        calls += 1;
+        if (dictationId === "slow") {
+          return new Promise((resolve) => signal.addEventListener("abort", () => resolve(204)));
+        }
+        await new Promise((resolve) => (release = resolve));
+        return 204;
+      },
+    }),
+  );
   const send = sender(sink.url, fakeWav());
   try {
     const first = send();
@@ -124,11 +144,11 @@ test("a part posted again while its first post is being kept is kept once; a slo
 });
 
 // covers: REQ-OHI-HOST-017
-test("the file archive writes each part once, synced, with its record, before the sink says 2xx", async () => {
+test("the file archive writes each part once, synced, before the sink says 204", async () => {
   const folder = await mkdtemp(join(tmpdir(), "ohi-sound-"));
   const archive = fileArchive({ folder, gone: async (part) => part.onBehalfOf === "withdrawn" });
   let keptAt2xx = null;
-  const sink = await serve(soundSink({ token: HOOK_TOKEN, archive }));
+  const sink = await serve(soundSink({ token: HOOK_TOKEN, keep: archive }));
   const sound = fakeWav();
   const send = sender(sink.url, sound);
   const part = { dictationId: "d1", part: 4, sha256: sha(sound.wav) };
@@ -144,10 +164,16 @@ test("the file archive writes each part once, synced, with its record, before th
     assert.ok(wav.equals(sound.wav));
     const record = JSON.parse(await readFile(join(folder, "d1", `4-${part.sha256}.json`), "utf8"));
     assert.deepEqual([record.partStart, record.tenant, record.traceparent], [64000, "t1", TRACE]);
-    assert.equal((await send({ "shruti-onbehalfof": "withdrawn", "shruti-dictation": "d2" })).status, 410);
+    assert.equal(
+      (await send({ "shruti-onbehalfof": "withdrawn", "shruti-dictation": "d2" })).status,
+      410,
+    );
     assert.equal((await send({ "shruti-dictation": "a/../b" })).status, 204);
     const names = await readdir(folder);
-    assert.ok(names.some((n) => n.startsWith("h-")), "an odd id becomes a digest, never a path");
+    assert.ok(
+      names.some((n) => n.startsWith("h-")),
+      "an odd id becomes a digest, never a path",
+    );
     assert.ok(!names.includes("d2"));
   } finally {
     await sink.close();

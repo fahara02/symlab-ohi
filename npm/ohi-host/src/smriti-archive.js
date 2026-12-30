@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { readFile } from "node:fs/promises";
 import { childTraceparent } from "./nadi.js";
+import { wavBytes } from "./sound.js";
 
 /** Smriti's label rules: keys of `a-z0-9._-` from a letter or digit, values without controls. */
 const LABEL_KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -29,7 +30,8 @@ export function checkLabels(labels) {
   const entries = Object.entries(labels);
   if (entries.length > LABELS_MAX) throw new TypeError(`at most ${LABELS_MAX} labels`);
   for (const [key, value] of entries) {
-    if (!LABEL_KEY.test(key)) throw new TypeError(`label key ${JSON.stringify(key)} breaks the rules`);
+    if (!LABEL_KEY.test(key))
+      throw new TypeError(`label key ${JSON.stringify(key)} breaks the rules`);
     const bytes = Buffer.byteLength(String(value));
     if (typeof value !== "string" || bytes < 1 || bytes > 256 || /\p{Cc}/u.test(value)) {
       throw new TypeError(`label ${key}: expected 1 to 256 bytes without control characters`);
@@ -40,7 +42,11 @@ export function checkLabels(labels) {
 
 /** The labels a part carries in Smriti, before the host's own. */
 export function soundLabels(part) {
-  const labels = { "ohi.kind": "sound", "ohi.dictation": part.dictationId, "ohi.part": String(part.part) };
+  const labels = {
+    "ohi.kind": "sound",
+    "ohi.dictation": part.dictationId,
+    "ohi.part": String(part.part),
+  };
   if (part.partStart !== null && part.partStart !== undefined) {
     labels["ohi.part-start"] = String(part.partStart);
   }
@@ -65,12 +71,17 @@ function post({ url, socketPath, path, headers, body, timeoutMs, signal }) {
     const options = target
       ? { hostname: target.hostname, port: target.port, path: target.pathname }
       : { socketPath, path };
-    const sent = httpRequest({ ...options, method: "POST", headers, timeout: timeoutMs, signal }, (res) => {
-      const chunks = [];
-      res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") }));
-      res.on("error", reject);
-    });
+    const sent = httpRequest(
+      { ...options, method: "POST", headers, timeout: timeoutMs, signal },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () =>
+          resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") }),
+        );
+        res.on("error", reject);
+      },
+    );
     sent.on("timeout", () => sent.destroy(new Error(`no answer within ${timeoutMs} ms`)));
     sent.on("error", reject);
     sent.end(body);
@@ -82,21 +93,25 @@ function post({ url, socketPath, path, headers, body, timeoutMs, signal }) {
  * adapter for `soundSink`. `url` is the daemon's loopback address (`http://127.0.0.1:<port>`,
  * from its `api.address`), or `socketPath` its unix socket. `labels(part)` adds the host's own
  * labels to those of `soundLabels`; `gone(part)` may say a part is not wanted (resolve true).
+ * `keep(meta, wav)` resolves with 204 on Smriti's receipt, or 410 for a part not wanted.
  */
 export function smritiArchive(options) {
   const { url, socketPath, labels: extra, gone, timeoutMs = 4000 } = options;
   if (!url === !socketPath) throw new TypeError("give exactly one of url or socketPath");
-  if (!options.token === !options.tokenFile) throw new TypeError("give exactly one of token or tokenFile");
+  if (!options.token === !options.tokenFile)
+    throw new TypeError("give exactly one of token or tokenFile");
   let token = options.token ?? null;
   const tokenOf = async () => (token ??= (await readFile(options.tokenFile, "utf8")).trim());
   return {
-    async keep(part, { signal } = {}) {
-      if (gone && (await gone(part))) return "gone";
+    async keep(part, wav) {
+      if (gone && (await gone(part))) return 410;
+      const bytes = await wavBytes(wav);
+      const signal = part.signal;
       const labels = checkLabels({ ...soundLabels(part), ...((await extra?.(part)) ?? {}) });
       const headers = {
         authorization: `Bearer ${await tokenOf()}`,
         "content-type": "audio/wav",
-        "content-length": part.wav.length,
+        "content-length": bytes.length,
         "idempotency-key": uploadKey(part),
         "smriti-sha256": part.sha256,
         "smriti-labels": JSON.stringify(labels),
@@ -106,13 +121,13 @@ export function smritiArchive(options) {
       const trace = childTraceparent(part.traceparent);
       if (trace) headers.traceparent = trace;
       const path = "/v1/offer/upload";
-      const answer = await post({ url, socketPath, path, headers, body: part.wav, timeoutMs, signal });
+      const answer = await post({ url, socketPath, path, headers, body: bytes, timeoutMs, signal });
       return receipt(answer, part);
     },
   };
 }
 
-/** "kept" for a receipt of this part's object; a SmritiError for anything else. */
+/** 204 for a receipt of this part's object; a SmritiError for anything else. */
 function receipt({ status, text }, part) {
   let body = null;
   try {
@@ -128,6 +143,6 @@ function receipt({ status, text }, part) {
   if (body?.object !== part.sha256) {
     throw new SmritiError(status, "wrong_object", "the receipt names another object", false);
   }
-  if (body.outcome === "accepted" || body.outcome === "already_accepted") return "kept";
+  if (body.outcome === "accepted" || body.outcome === "already_accepted") return 204;
   throw new SmritiError(status, "not_accepted", "no place could take it", true);
 }

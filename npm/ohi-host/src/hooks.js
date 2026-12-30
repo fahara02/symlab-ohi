@@ -29,7 +29,8 @@ const ROLES = ["speaker", "editor", "viewer"];
 export function targetOf(ask) {
   const role = ask?.role;
   if (!ROLES.includes(role)) return null;
-  if (ask.kind === "open" && isName(ask.profile)) return { kind: "open", profile: ask.profile, role };
+  if (ask.kind === "open" && isName(ask.profile))
+    return { kind: "open", profile: ask.profile, role };
   if ((ask.kind === "attach" || ask.kind === "message") && isName(ask.dictationId)) {
     const message = ask.kind === "message";
     return { kind: "dictation", dictationId: ask.dictationId, role, message };
@@ -42,26 +43,45 @@ const TICKET_CHARS_MAX = 8192;
 
 const optionalName = (value) => value === undefined || value === null || isName(value);
 
-/** The callbacks' context: the hub's trace, the deadline's signal, and the hook's name. */
-function contextOf(request, hook, signal) {
+/** What every callback is given besides its own fields: the hub's trace and the deadline. */
+function contextOf(request, signal) {
   const trace = parseTraceparent(request.headers.traceparent);
-  return { hook, traceparent: trace?.value ?? null, trace, signal };
+  return { traceparent: trace?.value ?? null, trace, signal };
+}
+
+/** The hook a path names: `<prefix>/<hook>`, or `/<hook>` where a router took the prefix off. */
+function hookName(path, prefix) {
+  const rest = path.startsWith(`${prefix}/`) ? path.slice(prefix.length) : path;
+  return /^\/[a-z]+$/.test(rest) ? rest : null;
+}
+
+/** The body: already parsed by a framework (Express's `json()`), or read here. */
+function bodyOf(request) {
+  const parsed = request.body;
+  if (parsed !== null && typeof parsed === "object" && !Buffer.isBuffer(parsed)) {
+    if (Array.isArray(parsed)) throw new WireError(400, "expected a JSON object");
+    return parsed;
+  }
+  return readObject(request);
 }
 
 /**
- * A request handler (for `http.createServer`) serving `/identify`, `/authorise` and
- * `/vocabulary` under `prefix`. Options:
+ * A plain `(request, response)` handler, for `http.createServer` or Express (`app.use("/hooks",
+ * handler)`, with or without `express.json()` before it), serving `/identify`, `/authorise` and
+ * `/vocabulary` under `prefix`. Each callback is an async function of one object:
  *
- * - identify(ticket, peer, context) → { principal, onBehalfOf?, tenant? } | null
- * - authorise(caller, target, context) → true | false | { allow, reason? }
- * - vocabulary(dictationId, context) → terms (optional): strings or { text, id?, prior? },
- *   or { terms, priors }; ranked by prior and cut to `vocabularyLimit` (200)
- * - token: the hub's hook token (`hook_token_env`), a list while rotating, or null for none
+ * - identify({ token, peer, traceparent, signal }) → { principal, onBehalfOf?, tenant? } | null
+ * - authorise({ principal, onBehalfOf, tenant, ask, target, traceparent, signal })
+ *   → true | false | { allow, reason? }; `ask` as the hub sent it, `target` its typed reading
+ * - vocabulary({ dictationId, traceparent, signal }) → terms (optional): strings or
+ *   { text, id?, prior? }, or { terms, priors }; ranked by prior, cut to `vocabularyLimit` (200)
+ *
+ * The host runs its own tenant scope inside them. `traceparent` is the hub's (it sends one to
+ * the vocabulary hook) or null; `signal` is aborted at the deadline. Options besides:
+ *
+ * - token: the hub's hook token (`whichtoken_env`), a list while rotating, or null for none
  * - timeoutMs: each callback's deadline (1500; keep it under the hub's `timeout_ms`)
  * - onError(error, { hook }): hears of a callback that threw, timed out or answered badly
- *
- * `context` is `{ hook, traceparent, trace, signal }`: the hub's traceparent when it sent one
- * (the vocabulary hook), and a signal aborted at the deadline.
  */
 export function hooksHandler(options) {
   const { identify, authorise, vocabulary, prefix = "/hooks", timeoutMs = 1500 } = options;
@@ -76,11 +96,12 @@ export function hooksHandler(options) {
   const hooks = {
     "/identify": (body, ctx) => identifyCall(identify, body, ctx),
     "/authorise": (body, ctx) => authoriseCall(authorise, body, ctx),
-    "/vocabulary": vocabulary && ((body, ctx) => vocabularyCall(vocabulary, body, ctx, vocabularyLimit)),
+    "/vocabulary":
+      vocabulary && ((body, ctx) => vocabularyCall(vocabulary, body, ctx, vocabularyLimit)),
   };
   return async (request, response) => {
     const path = (request.url ?? "").split("?")[0];
-    const name = path.startsWith(prefix) ? path.slice(prefix.length) : null;
+    const name = hookName(path, prefix);
     const hook = name !== null && Object.hasOwn(hooks, name) ? hooks[name] : undefined;
     if (!hook) return reply(response, 404, { problem: "not found", path });
     if (request.method !== "POST") {
@@ -91,23 +112,23 @@ export function hooksHandler(options) {
     }
     let body;
     try {
-      body = await readObject(request);
+      body = await bodyOf(request);
     } catch (error) {
       const status = error instanceof WireError ? error.status : 400;
       return reply(response, status, { problem: error.message, path: "" });
     }
-    const hookName = name.slice(1);
+    const which = name.slice(1);
     try {
       const [status, value] = await withDeadline(timeoutMs, (signal) =>
-        hook(body, contextOf(request, hookName, signal)),
+        hook(body, contextOf(request, signal)),
       );
       return reply(response, status, value);
     } catch (error) {
       if (error instanceof WireError) {
         return reply(response, error.status, { problem: error.problem, path: error.path });
       }
-      onError(error, { hook: hookName });
-      return reply(response, ...failure(hookName, error));
+      onError(error, { hook: which });
+      return reply(response, ...failure(which, error));
     }
   };
 }
@@ -140,7 +161,7 @@ async function identifyCall(identify, body, ctx) {
     throw new WireError(400, "expected an address or null", "peer");
   }
   if (ticket === "") return [401, { problem: "unknown" }];
-  const who = await identify(ticket, peer, ctx);
+  const who = await identify({ token: ticket, peer, ...ctx });
   if (!who) return [401, { problem: "unknown" }];
   if (!isName(who.principal)) throw new BadAnswer("principal");
   const out = { principal: who.principal };
@@ -162,20 +183,23 @@ async function authoriseCall(authorise, body, ctx) {
   }
   const target = targetOf(body.ask);
   if (!target) return [200, { allow: false, reason: "unknownAsk" }];
-  const caller = {
+  const answer = await authorise({
     principal: body.principal,
     onBehalfOf: body.onBehalfOf ?? null,
     tenant: body.tenant ?? null,
-  };
-  const answer = await authorise(caller, target, ctx);
+    ask: body.ask,
+    target,
+    ...ctx,
+  });
   if (answer === true || answer?.allow === true) return [200, { allow: true }];
-  const reason = typeof answer?.reason === "string" && REASON.test(answer.reason) ? answer.reason : null;
+  const reason =
+    typeof answer?.reason === "string" && REASON.test(answer.reason) ? answer.reason : null;
   return [200, reason ? { allow: false, reason } : { allow: false }];
 }
 
 async function vocabularyCall(vocabulary, body, ctx, limit) {
   if (!isName(body.dictationId)) throw new WireError(400, "expected a dictation id", "dictationId");
-  const given = await vocabulary(body.dictationId, ctx);
+  const given = await vocabulary({ dictationId: body.dictationId, ...ctx });
   if (given === null || given === undefined) return [200, { words: [] }];
   const terms = Array.isArray(given) ? given : given.terms;
   if (!Array.isArray(terms)) throw new BadAnswer("words");

@@ -55,8 +55,7 @@ export function rankTerms(terms, { limit = VOCABULARY_MAX, priors, aliases = fal
   const ranked = terms
     .map((term, index) => {
       const one = typeof term === "string" ? { text: term } : (term ?? {});
-      const prior =
-        lookup(priors, one.id) ?? lookup(priors, one.text) ?? one.prior ?? 0;
+      const prior = lookup(priors, one.id) ?? lookup(priors, one.text) ?? one.prior ?? 0;
       return { one, index, prior: priorOf(prior) };
     })
     .sort((a, b) => b.prior - a.prior || a.index - b.index);

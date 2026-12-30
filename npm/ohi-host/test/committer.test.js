@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AdminError, Committer, StoreError, memoryMarker } from "../index.js";
+import { AdminError, Committer, StoreError, memoryStore } from "../index.js";
 
 /**
  * A fake hub admin: events per dictation, an ack cursor, reports given once, and a pull that
@@ -9,7 +9,12 @@ import { AdminError, Committer, StoreError, memoryMarker } from "../index.js";
 function fakeHub(events = [], reports = []) {
   const acked = new Map();
   const hub = {
-    acked, events, reports, loseAcks: false, duplicateReports: [], pulls: 0,
+    acked,
+    events,
+    reports,
+    loseAcks: false,
+    duplicateReports: [],
+    pulls: 0,
     async pull() {
       hub.pulls += 1;
       const given = hub.reports.splice(0);
@@ -29,113 +34,148 @@ function fakeHub(events = [], reports = []) {
 }
 
 const phrase = (dictationId, seq, part, text = "a note") => ({
-  dictationId, seq, tenant: "t1", onBehalfOf: "p1", traceparent: null,
+  dictationId,
+  seq,
+  tenant: "t1",
+  onBehalfOf: "p1",
+  traceparent: null,
   event: { seq, kind: "phrase", phrase: { part, start: part * 100, length: 100, text } },
 });
 
-// covers: REQ-OHI-HOST-008
-test("each event is stored once, in order, through a failed store and a lost ack", async () => {
-  const hub = fakeHub([1, 2, 3, 4].map((seq) => phrase("d1", seq, seq - 1)));
-  const stored = [];
-  let failOn = 3;
-  const committer = new Committer({
-    admin: hub,
-    marker: memoryMarker(),
-    store: async (commit, view) => {
-      if (commit.seq === failOn) throw new Error("disk full");
-      stored.push([commit.seq, view.ending]);
+/**
+ * A database standing in for the host's: one transaction per batch writes the lines and the
+ * last_event_seq together, or neither. `failOn(events)` makes a transaction fail.
+ */
+function database(failOn = () => false) {
+  const lines = new Map();
+  const lastSeqs = new Map();
+  return {
+    lines,
+    lastSeqs,
+    lastSeq: async (dictationId) => lastSeqs.get(dictationId) ?? 0,
+    storeBatch: async (events, marker) => {
+      if (failOn(events)) throw new Error("transaction rolled back");
+      for (const e of events) {
+        const key = `${e.dictationId}/${e.seq}`;
+        if (lines.has(key)) throw new Error(`stored twice: ${key}`);
+        lines.set(key, e);
+      }
+      lastSeqs.set(marker.dictationId, marker.seq);
     },
-  });
+  };
+}
+
+// covers: REQ-OHI-HOST-008
+test("each event is stored once, through a failed transaction and a lost ack", async () => {
+  const hub = fakeHub([1, 2, 3, 4].map((seq) => phrase("d1", seq, seq - 1)));
+  let fail = true;
+  const db = database(() => fail);
+  const committer = new Committer({ admin: hub, lastSeq: db.lastSeq, storeBatch: db.storeBatch });
   await assert.rejects(committer.round(), StoreError);
-  assert.deepEqual(stored, [[1, "phrase"], [2, "phrase"]]);
-  assert.equal(hub.acked.get("d1"), 2, "only what was stored is acked");
-  failOn = null;
+  assert.equal(db.lines.size, 0);
+  assert.equal(hub.acked.get("d1"), undefined, "nothing acked before the transaction resolved");
+  fail = false;
   hub.loseAcks = true;
   const second = await committer.round();
-  assert.deepEqual([second.stored, second.skipped], [2, 0]);
+  assert.deepEqual([second.stored, second.skipped], [4, 0]);
   hub.loseAcks = false;
   const third = await committer.round();
-  assert.deepEqual([third.stored, third.skipped], [0, 2], "the lost ack's events come again, skipped");
-  assert.deepEqual(stored.map(([seq]) => seq), [1, 2, 3, 4]);
+  assert.deepEqual(
+    [third.stored, third.skipped],
+    [0, 4],
+    "the lost ack's events come again, skipped",
+  );
+  assert.deepEqual([...db.lines.keys()], ["d1/1", "d1/2", "d1/3", "d1/4"]);
   assert.equal(hub.acked.get("d1"), 4);
+});
+
+// covers: REQ-OHI-HOST-009
+test("storeBatch gets a dictation's new events at once, typed, with its marker", async () => {
+  const hub = fakeHub([
+    phrase("d2", 2, 1),
+    phrase("d1", 1, 0),
+    phrase("d2", 1, 0),
+    phrase("d1", 2, 1),
+  ]);
+  const store = memoryStore({ d1: 1 });
+  const batches = [];
+  const committer = new Committer({
+    admin: hub,
+    lastSeq: store.lastSeq,
+    storeBatch: async (events, marker) => {
+      batches.push([marker, events.map((e) => [e.seq, e.view.ending, e.view.part])]);
+      await store.storeBatch(events, marker);
+    },
+  });
+  assert.equal((await committer.round()).stored, 3);
+  assert.deepEqual(batches, [
+    [
+      { dictationId: "d2", seq: 2 },
+      [
+        [1, "phrase", 0],
+        [2, "phrase", 1],
+      ],
+    ],
+    [{ dictationId: "d1", seq: 2 }, [[2, "phrase", 1]]],
+  ]);
+  assert.deepEqual([hub.acked.get("d1"), hub.acked.get("d2")], [2, 2]);
+  assert.equal(store.events[0].event.kind, "phrase", "the raw event is there as the hub sent it");
+  assert.throws(() => new Committer({ admin: hub, lastSeq: store.lastSeq }), /storeBatch/);
+  assert.throws(() => new Committer({ admin: hub, storeBatch: store.storeBatch }), /lastSeq/);
+  assert.throws(() => new Committer({ storeBatch() {}, lastSeq() {} }), /admin/);
 });
 
 // covers: REQ-OHI-HOST-008
 test("a failing dictation holds only itself up; the others store and ack", async () => {
   const hub = fakeHub([phrase("bad", 1, 0), phrase("good", 1, 0), phrase("good", 2, 1)]);
-  const committer = new Committer({
-    admin: hub, marker: memoryMarker(),
-    store: async (commit) => {
-      if (commit.dictationId === "bad") throw new Error("constraint");
-    },
-  });
+  const db = database((events) => events[0].dictationId === "bad");
+  const committer = new Committer({ admin: hub, lastSeq: db.lastSeq, storeBatch: db.storeBatch });
   const error = await committer.round().catch((e) => e);
   assert.ok(error instanceof StoreError);
-  assert.deepEqual(error.failures.map((f) => f.dictationId), ["bad"]);
+  assert.deepEqual(
+    error.failures.map((f) => f.dictationId),
+    ["bad"],
+  );
   assert.deepEqual([hub.acked.get("good"), hub.acked.get("bad")], [2, undefined]);
 });
 
-// covers: REQ-OHI-HOST-009
-test("storeBatch gets each dictation's new events at once, in order, and nothing twice", async () => {
-  const hub = fakeHub([phrase("d2", 2, 1), phrase("d1", 1, 0), phrase("d2", 1, 0), phrase("d1", 2, 1)]);
-  const marks = memoryMarker({ d1: 1 });
-  const batches = [];
-  const committer = new Committer({
-    admin: hub,
-    marker: { get: marks.get },
-    storeBatch: async ({ dictationId, commits, views }) => {
-      assert.equal(views.length, commits.length);
-      batches.push([dictationId, commits.map((c) => c.seq)]);
-      await marks.set(dictationId, commits.at(-1).seq); // the same transaction, in a real store
-    },
-  });
-  assert.equal((await committer.round()).stored, 3);
-  assert.deepEqual(batches, [["d2", [1, 2]], ["d1", [2]]]);
-  assert.deepEqual([hub.acked.get("d1"), hub.acked.get("d2")], [2, 2]);
-  assert.throws(() => new Committer({ admin: hub, marker: marks }), /exactly one/);
-  assert.throws(() => new Committer({ admin: hub, store() {}, marker: { get() {} } }), /marker/);
-});
-
 // covers: REQ-OHI-HOST-010
-test("a crash between store and ack resumes with no double store and nothing lost", async () => {
-  const hub = fakeHub([1, 2, 3, 4, 5].map((seq) => phrase("d1", seq, seq - 1)));
-  const durable = memoryMarker(); // stands for the binding's database
-  const rows = new Map();
-  const make = (crashAfter) => new Committer({
-    admin: hub, marker: durable,
-    store: async (commit) => {
-      if (rows.has(commit.seq)) throw new Error(`stored twice: ${commit.seq}`);
-      rows.set(commit.seq, commit);
-      if (commit.seq === crashAfter) throw new Error("process killed");
-    },
-  });
-  hub.loseAcks = true; // the crash came before any ack
-  await assert.rejects(make(3).round());
+test("a crash after the transaction and before the ack resumes with no double store", async () => {
+  const hub = fakeHub([1, 2, 3].map((seq) => phrase("d1", seq, seq - 1)));
+  const db = database(); // survives the crash, as the host's database does
+  hub.loseAcks = true; // the process died before its ack reached the hub
+  await new Committer({ admin: hub, lastSeq: db.lastSeq, storeBatch: db.storeBatch }).round();
   hub.loseAcks = false;
-  // A new process: same database, new committer. Seq 3 was written but its marker was not.
-  durable.marks.set("d1", 3);
-  const resumed = await make(null).round();
+  hub.events.push(phrase("d1", 4, 3), phrase("d1", 5, 4));
+  const resumed = await new Committer({
+    admin: hub,
+    lastSeq: db.lastSeq,
+    storeBatch: db.storeBatch,
+  }).round();
   assert.deepEqual([resumed.stored, resumed.skipped], [2, 3]);
-  assert.deepEqual([...rows.keys()], [1, 2, 3, 4, 5]);
+  assert.deepEqual([...db.lines.keys()], ["d1/1", "d1/2", "d1/3", "d1/4", "d1/5"]);
   assert.equal(hub.acked.get("d1"), 5);
 });
 
 // covers: REQ-OHI-HOST-012
-test("reports are handed on once, kept and tried again when the handler fails; odd items never crash", async () => {
+test("reports are handed on once, kept when the handler fails; odd items never crash", async () => {
   const reports = [
     { kind: "lost", dictationId: "d9", fromSeq: 3, toSeq: 7, phrases: 2, words: 9 },
     { kind: "soundNotForwarded", dictationId: "d1", part: 4, why: "holdExpired" },
     { kind: "lostOnDevice", dictationId: "d1", part: 3, last: 5, why: "keyLost", bytes: 48200 },
     { kind: "somethingNew", detail: 1 },
   ];
-  const hub = fakeHub([
-    { dictationId: "d1", seq: 1, event: { seq: 1, kind: "brandNewKind", whatever: [1] } },
-  ], [...reports, { seq: "x" }, null]);
+  const hub = fakeHub(
+    [{ dictationId: "d1", seq: 1, event: { seq: 1, kind: "brandNewKind", whatever: [1] } }],
+    [...reports, { seq: "x" }, null],
+  );
   const handed = [];
   let failing = true;
   const committer = new Committer({
-    admin: hub, marker: memoryMarker(),
-    store: async (commit, view) => handed.push(["stored", view.kind, view.known]),
+    admin: hub,
+    lastSeq: async () => 0,
+    storeBatch: async (events) =>
+      handed.push(["stored", events[0].view.kind, events[0].view.known]),
     report: async (item) => {
       if (item.kind === "lostOnDevice" && failing) throw new Error("mail down");
       handed.push([item.kind]);
@@ -143,8 +183,14 @@ test("reports are handed on once, kept and tried again when the handler fails; o
   });
   const first = await committer.round();
   assert.equal(first.reports, 5);
-  assert.deepEqual(handed, [["lost"], ["soundNotForwarded"], ["somethingNew"], ["ohi.malformed"],
-    ["ohi.malformed"], ["stored", "brandNewKind", false]]);
+  assert.deepEqual(handed, [
+    ["lost"],
+    ["soundNotForwarded"],
+    ["somethingNew"],
+    ["ohi.malformed"],
+    ["ohi.malformed"],
+    ["stored", "brandNewKind", false],
+  ]);
   failing = false;
   const second = await committer.round();
   assert.equal(second.reports, 1);
@@ -155,9 +201,8 @@ test("reports are handed on once, kept and tried again when the handler fails; o
 test("a seq past the marker is stored but reported as a gap", async () => {
   const hub = fakeHub([phrase("d1", 5, 4)]);
   const seen = [];
-  const committer = new Committer({
-    admin: hub, marker: memoryMarker({ d1: 2 }), store: async () => {}, report: (r) => seen.push(r),
-  });
+  const store = memoryStore({ d1: 2 });
+  const committer = new Committer({ admin: hub, ...store, report: (r) => seen.push(r) });
   await committer.round();
   assert.deepEqual(seen, [{ kind: "ohi.seqGap", dictationId: "d1", after: 2, next: 5 }]);
 });
@@ -172,9 +217,15 @@ test("duplicates refused are reported to the hub, and kept when the report fails
     return duplicates(counts);
   };
   const errors = [];
+  const store = memoryStore({ d1: 1 });
   const committer = new Committer({
-    admin: hub, marker: memoryMarker({ d1: 1 }), onError: (e) => errors.push(e.status),
-    store: async (commit) => (commit.seq === 2 ? "duplicate" : undefined),
+    admin: hub,
+    lastSeq: store.lastSeq,
+    onError: (e) => errors.push(e.status),
+    storeBatch: async (events, marker) => (
+      await store.storeBatch(events, marker),
+      { duplicates: 1 }
+    ),
   });
   await committer.round();
   assert.deepEqual(errors, [503]);
@@ -187,10 +238,13 @@ test("duplicates refused are reported to the hub, and kept when the report fails
 });
 
 // covers: REQ-OHI-HOST-011
-test("run backs off after failures, waits retryAfterMs while the hub drains, and stops at once", async () => {
+test("run backs off, waits retryAfterMs while the hub drains, stops at once", async () => {
+  const store = memoryStore();
   const committer = new Committer({
-    admin: { pull: async () => [], ack: async () => {} }, marker: memoryMarker(), store: async () => {},
-    firstPauseMs: 100, maxPauseMs: 1000,
+    admin: { pull: async () => [], ack: async () => {} },
+    ...store,
+    firstPauseMs: 100,
+    maxPauseMs: 1000,
   });
   const pauses = [1, 2, 3, 4, 5, 9].map((n) => committer.pauseAfter(new Error("x"), n));
   assert.ok(pauses[0] >= 50 && pauses[0] <= 100, `first ${pauses[0]}`);
@@ -201,7 +255,9 @@ test("run backs off after failures, waits retryAfterMs while the hub drains, and
 
   let pulls = 0;
   const waiting = new Committer({
-    marker: memoryMarker(), store: async () => {}, firstPauseMs: 10, maxPauseMs: 20,
+    ...store,
+    firstPauseMs: 10,
+    maxPauseMs: 20,
     admin: {
       ack: async () => {},
       pull: ({ signal }) => {
@@ -224,13 +280,18 @@ test("run backs off after failures, waits retryAfterMs while the hub drains, and
 });
 
 // covers: REQ-OHI-HOST-022
-test("term proposals come for stored phrases; a failing matcher never fails the round", async () => {
-  const hub = fakeHub([phrase("d1", 1, 0, "the gearbx"), phrase("d1", 2, 1, "boom"),
-    { dictationId: "d1", seq: 3, event: { seq: 3, kind: "paused" } }]);
+test("term proposals for stored phrases; a failing matcher never fails a round", async () => {
+  const hub = fakeHub([
+    phrase("d1", 1, 0, "the gearbx"),
+    phrase("d1", 2, 1, "boom"),
+    { dictationId: "d1", seq: 3, event: { seq: 3, kind: "paused" } },
+  ]);
   const found = [];
   const errors = [];
   const committer = new Committer({
-    admin: hub, marker: memoryMarker(), store: async () => {}, onError: (e) => errors.push(e.message),
+    admin: hub,
+    ...memoryStore(),
+    onError: (e) => errors.push(e.message),
     terms: {
       match: async (commit) => {
         if (commit.event.phrase?.text === "boom") throw new Error("lexicon broke");
