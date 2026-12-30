@@ -42,6 +42,7 @@ open_after = 3
 cool_down_seconds = 30
 daily_seconds = { scribe = 36000, scribe-route = 18000, audio-model = 18000 }
 tenant_daily_seconds = 7200
+skip_silent = true                               # silence costs no paid call
 
 [recognisers.scribe]
 kind = "scribe"                                  # ElevenLabs Speech to Text, direct
