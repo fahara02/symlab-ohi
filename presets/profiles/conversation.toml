@@ -1,14 +1,23 @@
-# Ambient conversation: several voices, longer parts, sound forwarded to the host's archive
-# (with consent), labels from the client for who speaks.
+# Conversation in a room (a meeting): several voices, longer parts, sound forwarded to the host's
+# archive (with consent), labels from the client for who speaks. ohi-browser preset:
+# "conversation".
 [profiles.conversation.settings]
 language = "en"
 languages = [{ code = "en", scripts = ["latin"] }, { code = "bn", scripts = ["bengali", "latin"] }]
 recognisers = [{ name = "accurate" }]
 keepsSound = true
 liveWords = false
+hearUnvoiced = "skip"                            # silence the browser merged asks no recogniser
 layout = { fields = [{ id = "transcript" }] }
 
-[profiles.conversation]
-forward_sound = { url = "http://host.internal:3000/hooks/sound", timeout_ms = 5000, token_env = "OHI_HOOK_TOKEN" }
+[profiles.conversation.forward_sound]
+url = "http://host.internal:3000/hooks/sound"
+timeout_ms = 5000
+token_env = "OHI_HOOK_TOKEN"
 
-# Cut policy: { minPartMs: 6000, breathMs: 700, longPauseMs: 1200, softMaxMs: 12000, hardMaxMs: 15000, gapMs: 200 }
+# The browser's cut policy (ohi-browser PRESETS.conversation.cutting):
+#   { minPartMs: 6000, breathMs: 700, longPauseMs: 1200, softMaxMs: 12000, hardMaxMs: 15000,
+#     gapMs: 200, lookBackMs: 300, voicedRule: "share", leadInMs: 100 }
+# voicedRule "share" merges a quiet stretch into few unvoiced parts (cut at hardMaxMs or where a
+# voice starts, 100 ms before it) instead of one part every six seconds; with hearUnvoiced
+# "skip" and the router's skip_silent, silence costs no recogniser call.

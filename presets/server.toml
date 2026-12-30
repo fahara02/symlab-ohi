@@ -1,39 +1,61 @@
-# Ohi server: Shruti's hub with the host's hooks, the admin listener, the sound spool and the
-# file journal. Copy, set the addresses and environment names, then add profiles from
-# presets/profiles/.
+# Ohi server: Shruti's hub (shruti-server 1.1.0-rc.9) with the host's hooks, the admin listener,
+# the sound spool and the file journal. Copy, set the addresses and environment names, then add
+# profiles from presets/profiles/ (append them to this file). Check it before every deploy:
+#   shruti-server --config ohi.toml --check-config
 
 [server]
 listen = [{ address = "0.0.0.0:7700" }]          # behind your gateway (TLS there)
+allowed_origins = ["https://app.example.test"]   # the pages that may open a WebSocket
+metrics_address = "127.0.0.1:9100"               # /metrics, /healthz and /readyz, no caller check
+# Draining: SIGTERM (or POST /v1/admin/drain) turns /readyz to 503 at once, refuses new sessions
+# as `draining`, sends every session `goAway`, and gives hearings under way this long to end.
+# Give your supervisor's stop timeout at least this much more.
+drain_grace_seconds = 20
+shutdown_seconds = 10
 
 [hub]
-takeover = "explicit"                            # "use it here" only when asked; leases resume
+# "Use it here" moves the speaker only when asked. A browser of Shruti 1.1 hands over: the old
+# speaker sends the rest of its sound first, within the hub's fixed wait of 1.5 s; one that does
+# not leave in time has its open part and up to three after it held for `expiry_seconds`, kept
+# beside the journal so a restart keeps the hold too.
+takeover = "explicit"
 
 [journal]
 keep = "files"
 folder = "/var/lib/ohi/journal"                  # its own volume, out of backups
-expiry_seconds = 120
+expiry_seconds = 120                             # also how long a replaced speaker's hold lasts
 
 [authorise]
 mode = "http"
 identify_url = "http://host.internal:3000/hooks/identify"
 authorise_url = "http://host.internal:3000/hooks/authorise"
+vocabulary_url = "http://host.internal:3000/hooks/vocabulary"
 hook_token_env = "OHI_HOOK_TOKEN"
 cache_seconds = 30
 timeout_ms = 2000
 
 [admin]
-listen = "10.0.0.2:7710"                         # the host's network only
-allowed_from = ["10.0.0.3"]                      # the host's address
+listen = "0.0.0.0:7710"                          # bind the host's network only (firewall it)
+allowed_from = ["127.0.0.1"]                     # the host's address
 token_env = "OHI_ADMIN_TOKEN"                    # at least 16 characters
 commit_hold_seconds = 3600
 sound_spool = "/var/lib/ohi/sound"               # its own volume; needed for forward_sound
 sound_spool_bytes_max = 2000000000
 
-# Recognisers (Shruti 1.1.0-rc.7+). "accurate" is Setu's router: it asks the members in order
-# for the language ("*": any other), hedges a silent one after hedge_ms (off unless set), sets a
-# failing one aside for cool_down_seconds, cuts key terms to each member's limit, and keeps the
-# metered members to their seconds a day (per member and per tenant). With a budget spent the
-# part goes to the on-box member; with nothing left the hub keeps it and asks again later.
+# Nadi, the telemetry: a bounded site label on the budget series of /metrics. The OTLP export is
+# off until you uncomment it (Shruti's docs/nadi.md).
+[nadi]
+site = "site-1"
+# [nadi.otlp]
+# endpoint = "http://otel-collector.example.test:4318"
+# every_seconds = 30
+# traces = true
+
+# Recognisers. "accurate" is Setu's router: it asks the members in order for the language ("*":
+# any other), hedges a silent one after hedge_ms, sets a failing one aside for cool_down_seconds,
+# cuts key terms to each member's limit, and keeps the metered members to their seconds a day
+# (per member and per tenant). With a budget spent the part goes to the on-box member; with
+# nothing left the hub keeps it and asks again later.
 [recognisers.accurate]
 kind = "setu"
 order = { "*" = ["scribe", "scribe-route", "audio-model", "on-box"] }
@@ -72,3 +94,4 @@ kind = "scribe-realtime"
 key_env = "OHI_SCRIBE_KEY"
 live = true
 daily_seconds = 36000
+tenant_daily_seconds = 7200
