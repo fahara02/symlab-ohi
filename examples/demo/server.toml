@@ -1,0 +1,87 @@
+# The demo's Ohi server: presets/server.toml on one machine, with scripted recognisers in place of
+# the paid ones, so it needs no keys. run.js writes a copy with its ports and folders (it replaces
+# 7700, 7710, 3000 and the .data folder) and starts shruti-server on it.
+
+[server]
+listen = [{ address = "127.0.0.1:7700" }]
+allowed_origins = ["http://127.0.0.1:3000", "http://localhost:3000"]
+console = false
+drain_grace_seconds = 5
+shutdown_seconds = 2
+
+[hub]
+takeover = "explicit"
+
+[journal]
+keep = "files"
+folder = ".data/journal"
+expiry_seconds = 120
+
+[authorise]
+mode = "http"
+identify_url = "http://127.0.0.1:3000/hooks/identify"
+authorise_url = "http://127.0.0.1:3000/hooks/authorise"
+vocabulary_url = "http://127.0.0.1:3000/hooks/vocabulary"
+hook_token_env = "OHI_HOOK_TOKEN"
+cache_seconds = 0
+timeout_ms = 2000
+
+[admin]
+listen = "127.0.0.1:7710"
+allowed_from = ["127.0.0.1"]
+token_env = "OHI_ADMIN_TOKEN"
+commit_hold_seconds = 600
+sound_spool = ".data/spool"
+sound_spool_bytes_max = 200000000
+
+[nadi]
+site = "demo"
+
+# Scripted words, part after part (then the last again): no model, no key.
+[recognisers.stand-in]
+kind = "scripted"
+texts = [
+  "the weekly meeting starts at ten",
+  "first on the agenda is the new office plan",
+  "the second floor moves in march",
+  "please send the minutes by friday",
+]
+
+# Scripted live words while a part is open.
+[recognisers.live]
+kind = "scripted"
+texts = ["listening to the meeting"]
+live = true
+
+[profiles.dictation.settings]
+language = "en"
+languages = [{ code = "en", scripts = ["latin"] }]
+recognisers = [{ name = "stand-in" }]
+keepsSound = true
+liveWords = true
+placement = false
+layout = { fields = [{ id = "notes" }] }
+
+[profiles.conversation.settings]
+language = "en"
+languages = [{ code = "en", scripts = ["latin"] }]
+recognisers = [{ name = "stand-in" }]
+keepsSound = true
+liveWords = false
+placement = false
+hearUnvoiced = "skip"
+layout = { fields = [{ id = "transcript" }] }
+
+[profiles.conversation.forward_sound]
+url = "http://127.0.0.1:3000/hooks/sound"
+timeout_ms = 5000
+token_env = "OHI_HOOK_TOKEN"
+
+[profiles.hold.settings]
+language = "en"
+languages = [{ code = "en", scripts = ["latin"] }]
+recognisers = [{ name = "stand-in" }]
+keepsSound = true
+liveWords = true
+placement = false
+layout = { fields = [{ id = "notes" }] }

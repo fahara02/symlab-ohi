@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ohi demo</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+    #status { font-weight: 600; }
+    .warn { color: #8a5a00; } .error { color: #a00; } .ok { color: #176b2c; }
+    #live { color: #666; font-style: italic; min-height: 1.5em; }
+    li small { color: #666; }
+    button { font: inherit; padding: .3rem .9rem; }
+  </style>
+</head>
+<body>
+  <h1>Ohi demo</h1>
+  <p>
+    <label>Note <input id="note" value="meeting-1" size="14"></label>
+    <label>Preset
+      <select id="preset">
+        <option value="dictation">dictation</option>
+        <option value="conversation">conversation</option>
+        <option value="hold-to-talk">hold to talk</option>
+      </select>
+    </label>
+    <button id="open">Open</button>
+  </p>
+  <p>
+    <button id="start" disabled>Speak</button>
+    <button id="stop" disabled>Stop</button>
+    <button id="take" disabled>Use it here</button>
+  </p>
+  <p id="status">Not open</p>
+  <ul id="notices"></ul>
+  <p id="live"></p>
+  <h2>Phrases</h2>
+  <ol id="phrases"></ol>
+  <h2>Stored by the host</h2>
+  <p id="stored">0 events</p>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

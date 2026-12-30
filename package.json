@@ -17,6 +17,7 @@
     "check": "node --max-old-space-size=256 tools/check.js",
     "check:words": "node --max-old-space-size=256 tools/check.js --words-only",
     "test": "node --max-old-space-size=256 tools/test.js",
-    "test:e2e": "node --max-old-space-size=256 tools/test.js --e2e"
+    "test:e2e": "node --max-old-space-size=256 tools/test.js --e2e",
+    "demo": "node examples/demo/run.js"
   }
 }
