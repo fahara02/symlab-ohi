@@ -1,0 +1,9 @@
+node_modules/
+*.log
+*.tgz
+.env
+.env.*
+coverage/
+dist/
+*.wav
+.DS_Store
