@@ -1,54 +1,108 @@
-// The host's sound sink for forward_sound: each heard part arrives as a WAV with its dictation,
-// part, start, tenant and person; the binding archives it (by default in Smriti) and only then
-// answers 2xx, so the hub releases the sound only once it is really kept.
+// The host's sound sink for `forward_sound`: each heard part arrives as a WAV with its
+// dictation, part, start, tenant, person and the hub's traceparent. The sink checks both digests
+// (the WAV body's and the samples'), hands the part to an archive adapter, and answers 2xx only
+// once the adapter says the part is kept, so the hub lets the sound go only when it really is.
 
 import { createHash } from "node:crypto";
+import {
+  DeadlineError, SHA256_HEX, WireError, bearerMatches, isName, parseTraceparent, readBody,
+  reply, tokensOf, withDeadline,
+} from "./wire.js";
 
-const BYTES_MAX = 64 * 1024 * 1024;
+/** The largest part taken, in bytes (the hub's parts are far smaller). */
+export const SOUND_BYTES_MAX = 64 * 1024 * 1024;
+/** A WAV header's size: the samples' digest is of the bytes after it. */
+export const WAV_HEADER_BYTES = 44;
 
-/**
- * A request handler for the sink.
- *
- * `archive({ wav, dictationId, part, partStart, sha256, tenant, onBehalfOf })` resolves with
- * "kept" (answers 204), "gone" (answers 410: the host does not want it, e.g. consent withdrawn)
- * or throws (answers 503, and the hub sends it again later). Sent twice, the same part has the
- * same sha256: archive must be idempotent by `(dictationId, part, sha256)`.
- */
-export function soundSink({ archive, token }) {
-  return async (request, response) => {
-    if (request.method !== "POST") return end(response, 405);
-    if (token !== undefined && request.headers.authorization !== `Bearer ${token}`) return end(response, 401);
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of request) {
-      size += chunk.length;
-      if (size > BYTES_MAX) return end(response, 413);
-      chunks.push(chunk);
-    }
-    const wav = Buffer.concat(chunks);
-    const header = (name) => request.headers[name.toLowerCase()];
-    const sha256 = String(header("Shruti-Sha256") ?? "");
-    if (createHash("sha256").update(wav).digest("hex") !== sha256) return end(response, 400);
-    const part = {
-      wav,
-      dictationId: String(header("Shruti-Dictation") ?? ""),
-      part: Number(header("Shruti-Part")),
-      partStart: header("Shruti-Part-Start") === undefined ? null : Number(header("Shruti-Part-Start")),
-      sha256,
-      tenant: header("Shruti-Tenant") ?? null,
-      onBehalfOf: header("Shruti-OnBehalfOf") ?? null,
-    };
-    if (part.dictationId === "" || !Number.isSafeInteger(part.part)) return end(response, 400);
-    try {
-      const outcome = await archive(part);
-      return end(response, outcome === "gone" ? 410 : 204);
-    } catch {
-      return end(response, 503);
-    }
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const PART_MAX = 4294967295;
+
+/** The part's names from the hub's headers, checked before the body is read. */
+function namesOf(headers) {
+  const dictationId = headers["shruti-dictation"];
+  if (!isName(dictationId)) throw new WireError(400, "expected a dictation id", "Shruti-Dictation");
+  const part = Number(headers["shruti-part"]);
+  if (!/^\d+$/.test(headers["shruti-part"] ?? "") || part > PART_MAX) {
+    throw new WireError(400, "expected a part number", "Shruti-Part");
+  }
+  const startText = headers["shruti-part-start"];
+  const partStart = startText === undefined ? null : Number(startText);
+  if (startText !== undefined && (!/^\d+$/.test(startText) || !Number.isSafeInteger(partStart))) {
+    throw new WireError(400, "expected samples from the start", "Shruti-Part-Start");
+  }
+  const digest = String(headers["shruti-sha256"] ?? "").toLowerCase();
+  if (!SHA256_HEX.test(digest)) throw new WireError(400, "expected a SHA-256", "Shruti-Sha256");
+  const soundText = headers["shruti-sound-sha256"];
+  const soundSha256 = soundText === undefined ? null : String(soundText).toLowerCase();
+  if (soundSha256 !== null && !SHA256_HEX.test(soundSha256)) {
+    throw new WireError(400, "expected a SHA-256", "Shruti-Sound-Sha256");
+  }
+  const optional = (name) => (isName(headers[name]) ? headers[name] : null);
+  return {
+    dictationId, part, partStart, sha256: digest, soundSha256,
+    tenant: optional("shruti-tenant"), onBehalfOf: optional("shruti-onbehalfof"),
+    traceparent: parseTraceparent(headers.traceparent)?.value ?? null,
   };
 }
 
-function end(response, status) {
-  response.writeHead(status);
-  response.end();
+/** Checks the body against both digests; throws a WireError naming the one that differs. */
+export function checkDigests(wav, { sha256: whole, soundSha256 }) {
+  if (sha256(wav) !== whole) throw new WireError(400, "the body is not what was sent", "Shruti-Sha256");
+  if (soundSha256 === null) return;
+  if (wav.length < WAV_HEADER_BYTES || sha256(wav.subarray(WAV_HEADER_BYTES)) !== soundSha256) {
+    throw new WireError(400, "the samples are not what was heard", "Shruti-Sound-Sha256");
+  }
+}
+
+/**
+ * A request handler for the sink. Options:
+ *
+ * - archive: `keep(part, context)` or an adapter `{ keep }` (fileArchive, smritiArchive, your
+ *   own). It resolves with `"kept"` (answers 204) or `"gone"` (410: the host does not want it,
+ *   after consent was withdrawn, say), or throws (503: the hub posts it again later). Posted
+ *   again, a part has the same `sha256`: `keep` must be idempotent by `(dictationId, part,
+ *   sha256)`.
+ * - token: the profile's `forward_sound.token_env` token, a list while rotating, or null
+ * - timeoutMs: the archive's deadline (4500; keep it under the profile's `timeout_ms`)
+ * - onError(error, part): hears of an archive that threw, ran late or answered badly
+ *
+ * `part` is `{ wav, dictationId, part, partStart, sha256, soundSha256, tenant, onBehalfOf,
+ * traceparent }`; `context` is `{ signal }`, aborted at the deadline. The same part posted
+ * again while its first post is still being kept waits for that one instead of keeping it twice.
+ */
+export function soundSink({ archive, token, timeoutMs = 4500, bytesMax = SOUND_BYTES_MAX, onError }) {
+  const keep = typeof archive === "function" ? archive : archive?.keep?.bind(archive);
+  if (typeof keep !== "function") throw new TypeError("archive: expected keep(part) or { keep }");
+  const tokens = tokensOf(token, "soundSink token");
+  const told = onError ?? (() => {});
+  const inFlight = new Map();
+  return async (request, response) => {
+    if (request.method !== "POST") return reply(response, 405, undefined, { allow: "POST" });
+    if (tokens && !bearerMatches(request.headers.authorization, tokens)) return reply(response, 401);
+    let part;
+    try {
+      part = namesOf(request.headers);
+      part.wav = await readBody(request, bytesMax);
+      checkDigests(part.wav, part);
+    } catch (error) {
+      const status = error instanceof WireError ? error.status : 400;
+      return reply(response, status, { problem: error.message, path: error.path ?? "" });
+    }
+    const key = `${part.dictationId}\u0000${part.part}\u0000${part.sha256}`;
+    let kept = inFlight.get(key);
+    if (!kept) {
+      kept = withDeadline(timeoutMs, (signal) => keep(part, { signal })).finally(() => inFlight.delete(key));
+      inFlight.set(key, kept);
+    }
+    try {
+      const outcome = await kept;
+      if (outcome === "kept") return reply(response, 204);
+      if (outcome === "gone") return reply(response, 410);
+      throw new TypeError(`archive answered ${JSON.stringify(outcome)}, not "kept" or "gone"`);
+    } catch (error) {
+      told(error, part);
+      const problem = error instanceof DeadlineError ? "timeout" : "archive";
+      return reply(response, 503, { problem, path: "" }, { "retry-after": "1" });
+    }
+  };
 }
