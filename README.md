@@ -28,11 +28,16 @@ Not certified; no claim of compliance with any standard.
 The three `ohi-*` packages are released together, one version for all of them. Test builds such
 as 1.0.0-rc.1 are on npm's `next` tag; final releases are on `latest`.
 
+The first test build is not on npm yet. Until it is, install from a clone of this repository:
+
 ```sh
-npm install @fhr-den/ohi-host@next          # on the host's server
-npm install @fhr-den/ohi-browser@next       # in the page
-npm install -D @fhr-den/ohi-conformance@next
+git clone https://github.com/fahara02/symlab-ohi.git
+npm install ./symlab-ohi/npm/ohi-host               # on the host's server
+npm install ./symlab-ohi/npm/ohi-browser            # in the page
+npm install -D ./symlab-ohi/npm/ohi-conformance
 ```
+
+Once published, the same packages come from npm: `npm install @fhr-den/ohi-host@next`, and so on.
 
 ## Quick start
 
