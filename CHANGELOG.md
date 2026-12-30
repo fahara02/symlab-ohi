@@ -8,7 +8,12 @@ section of a version becomes its GitHub Release's notes.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- The site, at https://fahara02.github.io/symlab-ohi/: the Night Exchange, a switchboard on
+  which the five hooks are cords to plug in, over a simulated hub, with the real binding code
+  beside it; the demo's steps; and the documents as pages. `npm run site` builds it into
+  `site/_site`; `.github/workflows/pages.yml` publishes it from `main`.
 
 ## [1.0.0-rc.1]
 

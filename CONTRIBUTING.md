@@ -66,6 +66,22 @@ skip cleanly when it is not set. CI sets it to the `shruti-server` of the versio
 
 Give every change in behaviour a test, and every fixed fault a test that fails without the fix.
 
+## The site
+
+`site/` is the site at https://fahara02.github.io/symlab-ohi/: the front page in `site/src` (plain
+JavaScript modules, no bundler), and `site/build.js`, which writes `site/_site` with the front
+page's code panel cut from `examples/binding.js` and `docs/host.md` and a page for each document.
+
+```sh
+npm run site                       # then serve site/_site with any static server
+```
+
+`tools/test/site.test.js` (part of `npm test`) checks that the code panel is exactly the
+repository's code, that the lamps are the conformance kit's checks, and that the simulated hub
+refuses, holds and catches up as the real one does. `site/test/smoke.test.mjs` drives the built
+site in headless Chromium; `sh site/test/container.sh` runs it in a Debian container with the
+repository at `/w`, installing Node, Playwright and Chromium under `/w/target/site-test`.
+
 ## Commits
 
 - One author per commit. No co-author lines and no trailers.

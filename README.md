@@ -13,6 +13,12 @@ sound, and a conformance suite that says whether a binding does what the hub exp
 
 Not certified; no claim of compliance with any standard.
 
+**[Wire it yourself on the Night Exchange](https://fahara02.github.io/symlab-ohi/)**: plug the five
+hooks into a switchboard and put a meeting through a simulated hub, with the real binding code
+beside each cord, the demo's steps and every document.
+
+[![The Night Exchange: Ohi's five hooks as cords plugged into a switchboard, the line through, the code of the sound sink beside it](assets/lab-preview.jpg)](https://fahara02.github.io/symlab-ohi/)
+
 ## The parts
 
 | Part | What it is | Pinned |
@@ -92,6 +98,8 @@ them. A binding is ready when every check passes.
 | `presets/` | The server configuration and the cut profiles |
 | `examples/` | A complete minimal binding |
 | `docs/` | The demo, the host binding, the requirements |
+| `site/` | The site: the Night Exchange and the documents as pages (`npm run site`) |
+| `assets/` | The site's preview image |
 | `tools/` | The source checks, the bounded test runner, the release helper |
 
 `npm run check` and `npm test` are what CI runs; see [CONTRIBUTING.md](CONTRIBUTING.md). The
