@@ -1,12 +1,25 @@
 {
   "name": "@fhr-den/ohi-conformance",
-  "version": "0.1.0-rc.1",
-  "description": "The Ohi conformance suite: what every host binding must do, checked against the binding's own endpoints as the Ohi server calls them.",
+  "version": "1.0.0-rc.1",
+  "description": "The Ohi conformance kit: what every host binding must do (hooks, sound sink, exactly-once committer), checked against the binding's own endpoints as the Ohi server calls them, from a URL or in process. Node.js built-ins only.",
   "license": "MIT",
   "type": "module",
   "main": "./index.js",
-  "exports": { ".": "./index.js" },
-  "files": ["index.js", "README.md", "LICENSE"],
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "bin": { "ohi-conformance": "./bin/ohi-conformance.js" },
+  "files": ["index.js", "index.d.ts", "src", "bin", "README.md", "LICENSE"],
+  "sideEffects": false,
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test test/*.test.js" }
+  "devDependencies": {
+    "@fhr-den/ohi-host": "1.0.0-rc.1"
+  },
+  "scripts": {
+    "test": "node --max-old-space-size=256 --test --test-concurrency=1 --test-timeout=180000 test/*.test.js"
+  }
 }

@@ -7,7 +7,13 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { hooksHandler, AdminClient, Committer, soundSink } from "../../npm/ohi-host/index.js";
+import {
+  hooksHandler,
+  AdminClient,
+  Committer,
+  soundSink,
+  wavBytes,
+} from "../../npm/ohi-host/index.js";
 import { serveStatic } from "./static.js";
 
 /** The one person of the demo, and the page that acts for them. */
@@ -58,10 +64,10 @@ export async function startBinding(o) {
     const key = `${profile}:${target.note ?? "note"}`;
     const known = byNote.get(key);
     if (known && !asked?.replaces) {
-      const open = await admin.list({ onBehalfOf: PERSON });
+      const open = await admin.dictations({ onBehalfOf: PERSON });
       if (open.some((d) => d.dictationId === known)) return known;
     }
-    const dictationId = await admin.open({ profile, onBehalfOf: PERSON });
+    const dictationId = await admin.open(key.slice(0, 128), { onBehalfOf: PERSON }, profile);
     await admin.grant({ dictationId, person: PERSON, roles: ["speaker", "editor", "viewer"] });
     byNote.set(key, dictationId);
     log(`dictation ${dictationId} for ${key}`);
@@ -70,13 +76,13 @@ export async function startBinding(o) {
 
   const hooks = hooksHandler({
     token: o.hookToken,
-    identify: async (token) => {
+    identify: async ({ token }) => {
       const until = tickets.get(token);
       tickets.delete(token);
       return until && until > Date.now() ? { principal: PRINCIPAL, onBehalfOf: PERSON } : null;
     },
-    authorise: async (caller, target) => {
-      if (caller.onBehalfOf !== PERSON) return { allow: false, reason: "unknownPerson" };
+    authorise: async ({ onBehalfOf, target }) => {
+      if (onBehalfOf !== PERSON) return { allow: false, reason: "unknownPerson" };
       if (target.kind === "open") return PROFILES.has(target.profile);
       return true; // a real binding looks the dictation up and checks consent here
     },
@@ -85,27 +91,26 @@ export async function startBinding(o) {
 
   const sink = soundSink({
     token: o.hookToken,
-    archive: async (part) => {
+    keep: async (part, wav) => {
       const folder = path.join(o.soundDir, part.dictationId);
       await mkdir(folder, { recursive: true });
       const file = path.join(folder, `${part.part}-${part.sha256.slice(0, 12)}.wav`);
-      await writeFile(file, part.wav); // the same part again writes the same file
+      await writeFile(file, await wavBytes(wav)); // the same part again writes the same file
       sounds.push({ dictationId: part.dictationId, part: part.part, file });
-      return "kept";
+      return 204;
     },
   });
 
-  const markers = new Map();
+  const lastSeqs = new Map(); // a real binding keeps these in its database, with the lines
   const committer = new Committer({
     admin,
     waitMs: 2_000,
-    marker: {
-      get: async (id) => markers.get(id) ?? 0,
-      set: async (id, seq) => markers.set(id, seq),
-    },
-    store: async (commit) => {
-      commits.push(commit);
-      log(`stored ${commit.dictationId} #${commit.seq} ${commit.event?.kind ?? commit.kind}`);
+    lastSeq: async (id) => lastSeqs.get(id) ?? 0,
+    storeBatch: async (events, marker) => {
+      // One transaction in a real database: the lines and the last_event_seq together.
+      commits.push(...events);
+      lastSeqs.set(marker.dictationId, marker.seq);
+      for (const e of events) log(`stored ${e.dictationId} #${e.seq} ${e.view.kind}`);
     },
     report: async (entry) => log(`reported ${entry.kind} ${entry.dictationId ?? ""}`),
   });

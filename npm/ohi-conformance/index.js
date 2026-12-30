@@ -1,61 +1,115 @@
-// The Ohi conformance suite, first slice: what every host binding must do, checked against the
-// binding's own endpoints exactly as the Ohi server calls them. Each check has a name and says
-// what it found; a binding passes when every check passes.
+// The Ohi conformance kit: what every host binding must do, checked against the binding's own
+// endpoints exactly as the Ohi server calls them. The hooks (shapes, refusals, the token, the
+// deadline, traceparent), the sound sink (keeping before 2xx, idempotency, both digests) and the
+// committer (exactly once through redelivery and a crash). Runs against a binding's URL or in
+// process; a binding passes when no check fails.
 
-import { createHash } from "node:crypto";
+import { committerChecks } from "./src/committer-checks.js";
+import { hookChecks } from "./src/hook-checks.js";
+import { serveHandler } from "./src/http.js";
+import { probeBinding } from "./src/probe.js";
+import { soundChecks } from "./src/sound-checks.js";
 
-const json = (url, body, token) =>
-  fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
+export { FakeHub } from "./src/fake-hub.js";
+export { probeBinding } from "./src/probe.js";
+export { conformanceWav } from "./src/sound-checks.js";
+export { phrases } from "./src/committer-checks.js";
 
 /**
- * Runs the checks. `binding`: { hooksUrl, soundUrl?, token, knownTicket: () => Promise<string> }
- * (a fresh valid ticket for each call). Resolves with [{ name, pass, found }].
+ * Runs every check. `binding`:
+ *
+ * - url: the binding's base address (hooks at `url + hooksPath`, the sink at `url + soundPath`),
+ *   or hooksUrl and soundUrl, or `hooks` and `sound`: request handlers, served here in process
+ * - hooksPath ("/hooks"), soundPath ("/hooks/sound"; null when the binding keeps no sound)
+ * - token: the hub's hook token; soundToken: the sink's (the hook token by default)
+ * - ticket(): a fresh single-use ticket identify knows
+ * - open: `{ principal, onBehalfOf?, tenant?, profile }`, an open the binding allows (optional)
+ * - kept({ dictationId, part, sha256 }) → { kept, traceparent } (optional)
+ * - traces() → the traceparents the hooks were given (optional)
+ * - stored(dictationId) → [{ seq, traceparent? }] and committer: { start({ adminUrl,
+ *   adminToken }), stop() } (optional; the committer checks need both)
+ * - probe: a probe URL that gives any of the four above (see src/probe.js)
+ *
+ * `options`: hubTimeoutMs (2000, the hub's `timeout_ms`), committerWaitMs (15000). Resolves
+ * with `{ pass, results: [{ id, name, pass, found, skipped }], counts }`.
  */
-export async function check(binding) {
+export async function runConformance(binding, options = {}) {
+  const { hubTimeoutMs = 2000, committerWaitMs = 15_000 } = options;
+  const served = [];
   const results = [];
-  const note = (name, pass, found) => results.push({ name, pass, found });
-  const { hooksUrl, token } = binding;
-
-  let r = await json(`${hooksUrl}/identify`, { token: "not-a-ticket", peer: "203.0.113.1:1" }, token);
-  note("identify refuses an unknown ticket with 401", r.status === 401, r.status);
-
-  const ticket = await binding.knownTicket();
-  r = await json(`${hooksUrl}/identify`, { token: ticket, peer: "203.0.113.1:1" }, token);
-  const who = r.status === 200 ? await r.json() : null;
-  note("identify names a known ticket's principal", typeof who?.principal === "string" && who.principal !== "", r.status);
-
-  r = await json(`${hooksUrl}/identify`, { token: ticket, peer: "203.0.113.1:1" }, token);
-  note("a ticket works once", r.status === 401, r.status);
-
-  r = await json(`${hooksUrl}/identify`, { token: await binding.knownTicket() }, "wrong-token");
-  note("the hooks refuse a call without the hub's token", r.status === 401, r.status);
-
-  r = await json(`${hooksUrl}/authorise`, { principal: who?.principal ?? "x", ask: { kind: "launch", role: "pilot" } }, token);
-  const odd = r.status === 200 ? await r.json() : null;
-  note("authorise says no to an ask it does not know", odd?.allow === false, odd);
-
-  r = await json(`${hooksUrl}/authorise`, { principal: who?.principal ?? "x", onBehalfOf: who?.onBehalfOf, tenant: who?.tenant,
-    ask: { kind: "attach", dictationId: "no-such-dictation-0000", role: "speaker" } }, token);
-  const unknown = r.status === 200 ? await r.json() : null;
-  note("authorise answers allow as a boolean, with a reason that fits", typeof unknown?.allow === "boolean"
-    && (unknown.reason === undefined || /^[A-Za-z0-9_-]{1,64}$/.test(unknown.reason)), unknown);
-
-  if (binding.soundUrl) {
-    const wav = Buffer.from("RIFF conformance");
-    const sha = createHash("sha256").update(wav).digest("hex");
-    const send = (hash) => fetch(binding.soundUrl, { method: "POST", body: wav, headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}), "shruti-dictation": "conformance-0000", "shruti-part": "0",
-      "shruti-part-start": "0", "shruti-sha256": hash } });
-    const first = await send(sha);
-    const again = await send(sha);
-    note("the sound sink keeps a part (2xx or 410)", first.status === 204 || first.status === 200 || first.status === 410, first.status);
-    note("the same part sent again is answered the same (idempotent)", again.status === first.status, [first.status, again.status]);
-    const bad = await send("0".repeat(64));
-    note("the sound sink refuses a body whose hash does not match", bad.status === 400, bad.status);
+  const note = (id, name, pass, found) => results.push({ id, name, pass: Boolean(pass), found });
+  const skip = (id, name, why) => results.push({ id, name, pass: true, skipped: why });
+  try {
+    const plan = await planOf(binding, served, hubTimeoutMs);
+    const who = await hookChecks(plan, { note, skip });
+    if (plan.soundUrl) await soundChecks(plan, who, { note, skip });
+    else skip("S00", "the sound sink checks", "no sound sink given");
+    await committerChecks(plan, { note, skip }, { waitMs: committerWaitMs });
+  } finally {
+    for (const one of served) await one.close();
   }
-  return results;
+  const failed = results.filter((r) => !r.pass).length;
+  const skipped = results.filter((r) => r.skipped).length;
+  const counts = {
+    checks: results.length,
+    failed,
+    skipped,
+    passed: results.length - failed - skipped,
+  };
+  return { pass: failed === 0, results, counts };
+}
+
+/** Where to call and what the binding offers, with in-process handlers served. */
+async function planOf(binding, served, hubTimeoutMs) {
+  const plan = { ...binding, hubTimeoutMs, soundToken: binding.soundToken ?? binding.token };
+  const base = binding.url?.replace(/\/$/, "");
+  const hooksPath = binding.hooksPath ?? "/hooks";
+  const soundPath = binding.soundPath === undefined ? "/hooks/sound" : binding.soundPath;
+  if (binding.hooks) {
+    const one = await serveHandler(binding.hooks);
+    served.push(one);
+    plan.hooksUrl = `${one.url}${hooksPath}`;
+  } else plan.hooksUrl = binding.hooksUrl ?? `${base}${hooksPath}`;
+  if (binding.sound) {
+    const one = await serveHandler(binding.sound);
+    served.push(one);
+    plan.soundUrl = one.url;
+  } else plan.soundUrl = binding.soundUrl ?? (base && soundPath ? `${base}${soundPath}` : null);
+  if (!plan.hooksUrl || plan.hooksUrl.startsWith("undefined")) {
+    throw new TypeError("give the binding's url, hooksUrl, or hooks handler");
+  }
+  if (binding.probe) {
+    const probe = probeBinding(binding.probe, binding.probeToken ?? binding.token);
+    const offers = await probe.offers();
+    plan.ticket ??= probe.ticket;
+    if (offers.kept) plan.kept ??= probe.kept;
+    if (offers.traces) plan.traces ??= probe.traces;
+    if (offers.stored) {
+      plan.stored ??= probe.stored;
+      plan.committer ??= probe.committer;
+    }
+  }
+  if (typeof plan.ticket !== "function") throw new TypeError("ticket() or a probe is required");
+  return plan;
+}
+
+/** The results as lines for a terminal: one per check, then the counts. */
+export function formatResults({ results, counts }) {
+  const lines = results.map((r) => {
+    const mark = r.skipped ? "skip" : r.pass ? "ok  " : "FAIL";
+    const tail = r.skipped
+      ? `  (${r.skipped})`
+      : r.pass
+        ? ""
+        : `  found: ${JSON.stringify(r.found)}`;
+    return `${mark} ${r.id.padEnd(14)} ${r.name}${tail}`;
+  });
+  lines.push(`${counts.passed} passed, ${counts.failed} failed, ${counts.skipped} skipped`);
+  return lines.join("\n");
+}
+
+/** The first slice's entry point, kept: the hooks and sound checks only. */
+export async function check({ hooksUrl, soundUrl, token, knownTicket }) {
+  const { results } = await runConformance({ hooksUrl, soundUrl, token, ticket: knownTicket });
+  return results.filter((r) => !r.skipped).map(({ name, pass, found }) => ({ name, pass, found }));
 }
