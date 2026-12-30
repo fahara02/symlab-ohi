@@ -1,9 +1,15 @@
 # Hold to talk: the person cuts by letting go; the cutter only bounds a very long hold.
+# ohi-browser preset: "hold-to-talk" (the profile is named "hold").
 [profiles.hold.settings]
 language = "en"
 languages = [{ code = "en", scripts = ["latin"] }]
 recognisers = [{ name = "accurate" }]
 keepsSound = true
+liveWords = true
 layout = { fields = [{ id = "notes" }] }
 
-# Cut policy: { minPartMs: 200, breathMs: 2000, longPauseMs: 3000, softMaxMs: 25000, hardMaxMs: 30000, gapMs: 400 }
+# The browser's cut policy (ohi-browser PRESETS["hold-to-talk"].cutting):
+#   { minPartMs: 200, breathMs: 2000, longPauseMs: 3000, softMaxMs: 25000, hardMaxMs: 30000,
+#     gapMs: 400, lookBackMs: 0 }
+# Letting go stops the capture, which cuts the part where the sound ends; a pause of three
+# seconds within a hold also ends a part, and no hold is one part past 30 s.

@@ -17,12 +17,17 @@ const hooks = hooksHandler({
   },
 });
 const sink = soundSink({ token: process.env.OHI_HOOK_TOKEN, archive: async (part) => "kept" });
-createServer((request, response) => (request.url === "/hooks/sound" ? sink : hooks)(request, response)).listen(3000);
+createServer((request, response) => {
+  const handler = request.url === "/hooks/sound" ? sink : hooks;
+  return handler(request, response);
+}).listen(3000);
 
-const admin = new AdminClient({ url: "http://10.0.0.2:7710", token: process.env.OHI_ADMIN_TOKEN });
+const admin = new AdminClient({ url: "http://127.0.0.1:7710", token: process.env.OHI_ADMIN_TOKEN });
 const markers = new Map();
 new Committer({
   admin,
   marker: { get: async (id) => markers.get(id) ?? 0, set: async (id, seq) => markers.set(id, seq) },
-  store: async (commit) => console.log(commit.dictationId, commit.seq, commit.event.kind),
+  store: async (commit) => {
+    console.log(commit.dictationId, commit.seq, commit.event.kind);
+  },
 }).run({ onError: (error) => console.error(error.message) });
