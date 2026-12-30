@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Night Exchange: a Symlab Ohi lab</title>
+    <meta
+      name="description"
+      content="Ohi writes no speech engine: it is the wiring. Plug the five hooks a project brings into a night exchange and put a dictation through the Symlab speech stack."
+    />
+    <meta property="og:title" content="The Night Exchange: a Symlab Ohi lab" />
+    <meta
+      property="og:description"
+      content="Five cords, and the line goes through. Wire the Symlab speech framework yourself."
+    />
+    <link rel="icon" href="./logo.png" />
+    <link rel="preload" href="./fonts/libre-caslon-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <!-- masthead: written by site/build.js -->
+
+    <main>
+      <section class="hero">
+        <div class="hero-title">
+          <p class="kicker">The Night Exchange · a Symlab Ohi lab</p>
+          <h1>Five cords, and the line <em>goes&nbsp;through.</em></h1>
+        </div>
+        <div class="hero-copy">
+          <p>
+            Ohi writes no speech engine. Ison captures, Shruti hears, Kantha tells the voices apart and Smriti keeps
+            the sound. Ohi is the exchange that wires them into one stack, and your project brings five cords: the
+            hooks only it can answer. Plug them in and put a meeting through.
+          </p>
+          <p class="honest">
+            <b>This board is a simulation.</b> The hub here is a small model running in your page, with no microphone,
+            no network and made-up ids. The refusals, the waiting and the code beside it are Ohi's own. For the real
+            stack, <a href="#run"><code>npm run demo</code></a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="exchange" aria-label="The exchange">
+        <div class="board" id="board" data-phase="idle">
+          <div class="sign">
+            <span class="sign-name">Ohi Exchange <small>night service</small></span>
+            <span class="sign-call" id="call-plate">Line 1 · <b id="dictation">no call</b></span>
+            <span class="neon" id="neon" aria-hidden="true">Line through</span>
+          </div>
+
+          <ol class="route" aria-label="The route of each part of sound">
+            <li data-at="mic"><i class="lamp"></i><b>Microphone</b><span>Ison capture</span></li>
+            <li data-at="shared"><i class="lamp"></i><b>One dictation</b><span>for every tab</span></li>
+            <li data-at="hub"><i class="lamp"></i><b>The hub</b><span>shruti-server</span></li>
+            <li data-at="router"><i class="lamp"></i><b>Router</b><span>Setu, with budgets</span></li>
+            <li data-at="recognisers"><i class="lamp"></i><b>Recognisers</b><span>scripted here</span></li>
+            <li data-at="speakers"><i class="lamp"></i><b>Speakers</b><span>Kantha: who spoke</span></li>
+          </ol>
+
+          <div class="line-row">
+            <div class="voice" id="voice">
+              <span class="speaker" id="speaker">S·</span>
+              <span class="wave" id="wave" aria-hidden="true"></span>
+              <p class="said" id="said">Drag the red cord up into <b>Identify</b>, or tap the socket.</p>
+            </div>
+            <div class="meters">
+              <div class="meter" title="Committed events the hub holds until the host acks them">
+                <span class="nixie" id="journal">00</span><span class="meter-name">Journal</span>
+              </div>
+              <div class="meter" title="Parts of sound the hub holds until the host's sink keeps them">
+                <span class="nixie" id="spool">00</span><span class="meter-name">Spool</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="jacks" id="jacks">
+            <button type="button" class="jack" data-cord="identify" aria-pressed="false">
+              <i class="lamp"></i><b>Identify</b><span>Who is speaking?</span><i class="hole"></i>
+            </button>
+            <button type="button" class="jack" data-cord="authorise" aria-pressed="false">
+              <i class="lamp"></i><b>Authorise</b><span>May they open this?</span><i class="hole"></i>
+            </button>
+            <button type="button" class="jack" data-cord="vocabulary" aria-pressed="false">
+              <i class="lamp"></i><b>Vocabulary</b><span>Which words matter?</span><i class="hole"></i>
+            </button>
+            <button type="button" class="jack" data-cord="commit" aria-pressed="false">
+              <i class="lamp"></i><b>Commit</b><span>Store each event once.</span><i class="hole"></i>
+            </button>
+            <button type="button" class="jack" data-cord="archive" aria-pressed="false">
+              <i class="lamp"></i><b>Archive</b><span>Keep the sound.</span><i class="hole"></i>
+            </button>
+          </div>
+
+          <div class="well" aria-hidden="true"></div>
+
+          <div class="shelf" aria-hidden="true">
+            <span class="rest" data-cord="identify"></span>
+            <span class="rest" data-cord="authorise"></span>
+            <span class="rest" data-cord="vocabulary"></span>
+            <span class="rest" data-cord="commit"></span>
+            <span class="rest" data-cord="archive"></span>
+          </div>
+
+          <div class="keys">
+            <button type="button" id="ring">Take another call</button>
+            <button type="button" id="crash" disabled>Crash the binding before an ack</button>
+            <button type="button" id="all">Plug in all five</button>
+            <button type="button" id="sound" aria-pressed="true">Sound on</button>
+          </div>
+
+          <ol class="tape" id="tape" aria-live="polite" aria-label="What the hub says"></ol>
+        </div>
+
+        <aside class="code-panel" aria-labelledby="code-title">
+          <h2 id="code-title">The code behind each cord</h2>
+          <p class="code-lede">
+            Real <code>@fhr-den/ohi-host</code> code, cut from this repository when the site is built. This is all a
+            project writes; the hub, the capture, the router and the archive come wired.
+          </p>
+          <!-- code panel: written by site/build.js -->
+          <h3 class="contract-title">The whole contract</h3>
+          <ol class="contract" id="contract">
+            <li data-hook="identify"><b>identify</b>(ticket) → who, on whose behalf, which tenant. A ticket works once.</li>
+            <li data-hook="authorise">
+              <b>authorise</b>(caller, target) → allow, or no with a reason. A target is typed: open a profile, or
+              join a dictation.
+            </li>
+            <li data-hook="vocabulary"><b>vocabulary</b>(dictation) → the key terms, ranked, for the recognisers.</li>
+            <li data-hook="commit">
+              <b>commit</b>: pull committed events, store each once in your own transaction, and only then ack.
+            </li>
+            <li data-hook="archive">
+              <b>archive</b>: take each part's sound, check its digests, keep it, and only then answer 2xx.
+            </li>
+          </ol>
+          <p class="contract-more">
+            Every option is in <a href="docs/host.html">the host binding</a>; why the hub pulls and the sink pushes is in
+            <a href="docs/design.html">the design</a>.
+          </p>
+        </aside>
+      </section>
+
+      <section class="desk" aria-label="The host's side">
+        <article class="ledger">
+          <header>
+            <h2>Your database</h2>
+            <p>What the committer stored, once each, by dictation and seq.</p>
+          </header>
+          <ol class="paper" id="ledger"><li class="empty">Nothing stored yet.</li></ol>
+        </article>
+        <article class="drawer">
+          <header>
+            <h2>Your archive</h2>
+            <p>Each part's sound, kept by Smriti before the sink said 204.</p>
+          </header>
+          <ol class="cards" id="archive"><li class="empty">The drawer is empty.</li></ol>
+        </article>
+        <article class="kit" id="kit">
+          <header>
+            <h2>The conformance kit</h2>
+            <p><b id="kit-count">0 of 29</b> checks pass.</p>
+          </header>
+          <ol class="checks" id="checks"></ol>
+          <p class="kit-note">
+            In the page a check lights when its cord is in. The real kit calls a binding exactly as the hub does, and
+            names each edge it gets wrong.
+          </p>
+        </article>
+      </section>
+
+      <section class="run" id="run" aria-labelledby="run-title">
+        <div class="run-head">
+          <p class="kicker">Run it for real</p>
+          <h2 id="run-title">The whole stack on one machine, with no keys.</h2>
+          <p>
+            The demo starts the real hub with scripted recognisers in place of the paid ones, the binding from
+            <code>examples/</code>, and a page that dictates into it. No provider account, nothing leaves the machine.
+          </p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Clone and install</h3>
+            <pre><code>git clone https://github.com/fahara02/symlab-ohi.git
+cd symlab-ohi
+npm install</code></pre>
+          </li>
+          <li>
+            <h3>Point at a hub</h3>
+            <pre><code>export SHRUTI_SERVER=/path/to/shruti-server   # 1.1.0-rc.9</code></pre>
+            <p>
+              No binary yet? Build it from Shruti's tag:
+              <code>cargo build --release -p shruti-serve --bin shruti-server</code>.
+            </p>
+          </li>
+          <li>
+            <h3>Run the demo</h3>
+            <pre><code>npm run demo</code></pre>
+            <p>
+              Open <code>http://127.0.0.1:3000</code>, choose a preset, press <b>Open</b>, then <b>Speak</b>. Ctrl-C
+              stops it; the hub drains first.
+            </p>
+          </li>
+          <li>
+            <h3>Check your own binding</h3>
+            <pre><code>npx ohi-conformance http://127.0.0.1:3000 \
+  --probe http://127.0.0.1:3000/conformance --open notes</code></pre>
+            <p>A binding is ready when every check passes. A 1.0 binding skips none.</p>
+          </li>
+        </ol>
+        <p class="run-more"><a href="docs/demo.html">What runs, and where →</a></p>
+      </section>
+
+      <section class="docs" aria-labelledby="docs-title">
+        <h2 id="docs-title">The documents</h2>
+        <ul class="doc-cards">
+          <li>
+            <a href="docs/host.html"><b>The host binding</b><span>Hooks, the committer, the sound sink, the admin client.</span></a>
+          </li>
+          <li>
+            <a href="docs/browser.html"><b>The browser entry</b><span>One call: a shared, tab-aware dictation per target.</span></a>
+          </li>
+          <li>
+            <a href="docs/presets.html"><b>Presets</b><span>The server file and the dictation, conversation and hold-to-talk profiles.</span></a>
+          </li>
+          <li>
+            <a href="docs/conformance.html"><b>The conformance kit</b><span>Twenty-nine checks, run against your own endpoints.</span></a>
+          </li>
+          <li>
+            <a href="docs/demo.html"><b>The demo</b><span>The stack on one machine, and the same stack in the tests.</span></a>
+          </li>
+          <li>
+            <a href="docs/design.html"><b>Design</b><span>The layers, and why they are cut where they are.</span></a>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>
+        Symlab Ohi, MIT. Part of <a href="https://github.com/fahara02/Symlab">Symlab</a>, with
+        <a href="https://fahara02.github.io/symlab-shruti/">Shruti</a>,
+        <a href="https://github.com/fahara02/symlab-ison">Ison</a>,
+        <a href="https://github.com/fahara02/symlab-kantha">Kantha</a> and
+        <a href="https://fahara02.github.io/symlab-smriti/guarantees.html">Smriti</a>. Not certified; no claim of
+        compliance with any standard.
+      </p>
+    </footer>
+  </body>
+</html>

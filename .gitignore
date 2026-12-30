@@ -7,3 +7,5 @@ coverage/
 dist/
 *.wav
 .DS_Store
+site/_site/
+site/_shots/
