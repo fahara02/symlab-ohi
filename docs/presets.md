@@ -1,6 +1,6 @@
 # Presets
 
-Ohi's presets pin Shruti 1.1.0-rc.9. `presets/server.toml` is the Ohi server's config; each file
+Ohi's presets pin Shruti 1.1.1. `presets/server.toml` is the Ohi server's config; each file
 of `presets/profiles/` adds one profile, and `@fhr-den/ohi-browser` has the matching cut policy
 under the same preset name. Copy the server file, append the profiles you use, set the addresses
 and environment names, and check it before every deploy:

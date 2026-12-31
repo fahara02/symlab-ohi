@@ -43,9 +43,9 @@ export declare function resolvePreset(
 ): Readonly<Preset>;
 
 /**
- * The hub's release. "1.1": Shruti's hub 1.1.0-rc.9 or later, everything on. "1.0": any older
- * hub (1.0.x and the 1.1 release candidates before rc.9): handOver, segmentMarks,
- * journal.reportLost and Nadi off, as such a hub refuses them.
+ * The hub's release. "1.1": Shruti's hub 1.1.0-rc.9 or later (1.1.1 is the release), everything
+ * on. "1.0": any older hub (1.0.x and the 1.1 release candidates before rc.9): handOver,
+ * segmentMarks, discardRanges, journal.reportLost and Nadi off, as such a hub refuses them.
  */
 export type HubRelease = "1.1" | "1.0";
 
@@ -53,6 +53,7 @@ export type HubRelease = "1.1" | "1.0";
 export interface BridgeSettings {
   handOver: boolean;
   segmentMarks: boolean;
+  discardRanges: boolean;
   reportLost: boolean;
   nadi: boolean;
 }
@@ -62,7 +63,12 @@ export declare const HUBS: Readonly<Record<HubRelease, Readonly<BridgeSettings>>
 /** The settings for `hub`, with the host's overrides; turning on what the hub refuses throws. */
 export declare function hubSettings(
   hub?: HubRelease,
-  overrides?: { handOver?: boolean; segmentMarks?: boolean; reportLost?: boolean },
+  overrides?: {
+    handOver?: boolean;
+    segmentMarks?: boolean;
+    discardRanges?: boolean;
+    reportLost?: boolean;
+  },
 ): BridgeSettings;
 
 /** The signed-in person: their id owns the device journal's rows. */
@@ -113,6 +119,7 @@ export interface OhiOptions {
   /** Explicit bridge settings; each must agree with `hub`. */
   handOver?: boolean;
   segmentMarks?: boolean;
+  discardRanges?: boolean;
   reportLost?: boolean;
   /** Nadi (Shruti's docs/nadi.md), each off unless asked; needs `hub: "1.1"`. */
   nadi?: { traceparent?: boolean; stats?: boolean };

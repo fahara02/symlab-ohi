@@ -5,7 +5,7 @@ binding, and a page that dictates into it.
 
 ```sh
 npm install                                   # at the root of this repository
-export SHRUTI_SERVER=/path/to/shruti-server   # 1.1.0-rc.9; else `shruti-server` on the PATH
+export SHRUTI_SERVER=/path/to/shruti-server   # 1.1.1; else `shruti-server` on the PATH
 npm run demo
 ```
 
@@ -15,7 +15,7 @@ it (the hub drains first). `node examples/demo/run.js --check` only checks the c
 To get `shruti-server`, build it from Shruti's tag:
 
 ```sh
-git clone --depth 1 --branch v1.1.0-rc.9 https://github.com/fahara02/symlab-shruti.git
+git clone --depth 1 --branch v1.1.1 https://github.com/fahara02/symlab-shruti.git
 cd symlab-shruti && cargo build --release -p shruti-serve --bin shruti-server
 ```
 
@@ -64,7 +64,7 @@ ohi = await createOhi({
 and allows or refuses `nadi`. Each may also be given on its own (`handOver: false`,
 `segmentMarks: false`, `journal: { reportLost: false }`, `nadi: { traceparent, stats }`), as long
 as it agrees with `hub`; `ohi.bridge` tells what is in use. See [browser.md](browser.md) for the
-limits of shruti-browser 1.1.0-rc.9 with older hubs.
+limits of shruti-browser 1.1.1 with older hubs.
 
 ## The same stack in the tests
 

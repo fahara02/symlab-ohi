@@ -1,6 +1,6 @@
 // End to end: ohi-browser in an emulated tab, over the demo's real hub (shruti-server with the
 // scripted recognisers), the demo's binding (hooks, committer, sound sink), and a fake capture of
-// synthetic speech. Needs SHRUTI_SERVER (shruti-server 1.1.0-rc.9).
+// synthetic speech. Needs SHRUTI_SERVER (shruti-server 1.1.1).
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

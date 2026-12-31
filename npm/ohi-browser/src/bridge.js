@@ -5,15 +5,28 @@ import { resolvePreset } from "./presets.js";
 
 /**
  * What a hub of each release understands from the browser package.
- * - "1.1": Shruti's hub 1.1.0-rc.9 or later: handovers between devices, the reason of a capture
- *   segment, parts lost on the device, and Nadi (trace context and the device's stats).
+ * - "1.1": Shruti's hub 1.1.0-rc.9 or later (1.1.1 is the release): handovers between devices,
+ *   the reason of a capture segment, a discard's range and why, parts lost on the device, and
+ *   Nadi (trace context and the device's stats).
  * - "1.0": any older hub (1.0.x and the 1.1 release candidates before rc.9): each of these is
- *   off, as such a hub refuses them (`handsOver`, `segment`, `lostOnDevice`, `stats`,
- *   `traceparent`) and ends the session.
+ *   off, as such a hub refuses them (`handsOver`, `segment`, a discard's `partStart`/`length`/
+ *   `why`, `lostOnDevice`, `stats`, `traceparent`) and ends the session.
  */
 export const HUBS = Object.freeze({
-  1.1: Object.freeze({ handOver: true, segmentMarks: true, reportLost: true, nadi: true }),
-  "1.0": Object.freeze({ handOver: false, segmentMarks: false, reportLost: false, nadi: false }),
+  1.1: Object.freeze({
+    handOver: true,
+    segmentMarks: true,
+    discardRanges: true,
+    reportLost: true,
+    nadi: true,
+  }),
+  "1.0": Object.freeze({
+    handOver: false,
+    segmentMarks: false,
+    discardRanges: false,
+    reportLost: false,
+    nadi: false,
+  }),
 });
 
 /** The journal's defaults: what the device may keep while the hub does not have it yet. */
@@ -30,7 +43,7 @@ export function hubSettings(hub = "1.1", overrides = {}) {
   const base = HUBS[hub];
   if (!base) throw new TypeError(`hub: "1.1" or "1.0", not ${JSON.stringify(hub)}`);
   const out = { ...base };
-  for (const name of ["handOver", "segmentMarks", "reportLost"]) {
+  for (const name of ["handOver", "segmentMarks", "discardRanges", "reportLost"]) {
     const value = flag(overrides[name], name);
     if (value === undefined) continue;
     if (value && !base[name])
@@ -117,6 +130,7 @@ export function plan(options) {
     nadi: nadiSettings(options.nadi, hub),
     handOver: settings.handOver,
     segmentMarks: settings.segmentMarks,
+    discardRanges: settings.discardRanges,
   };
   for (const name of [
     "transport",

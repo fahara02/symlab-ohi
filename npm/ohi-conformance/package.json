@@ -1,6 +1,6 @@
 {
   "name": "@fhr-den/ohi-conformance",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "The Ohi conformance kit: what every host binding must do (hooks, sound sink, exactly-once committer), checked against the binding's own endpoints as the Ohi server calls them, from a URL or in process. Node.js built-ins only.",
   "license": "MIT",
   "type": "module",
@@ -17,7 +17,7 @@
   "sideEffects": false,
   "engines": { "node": ">=22" },
   "devDependencies": {
-    "@fhr-den/ohi-host": "1.0.0-rc.1"
+    "@fhr-den/ohi-host": "1.0.0"
   },
   "scripts": {
     "test": "node --max-old-space-size=256 --test --test-concurrency=1 --test-timeout=180000 test/*.test.js"

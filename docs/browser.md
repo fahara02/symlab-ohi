@@ -10,7 +10,7 @@ nothing is styled, every text can be replaced.
 npm install @fhr-den/ohi-browser@next @fhr-den/symlab-shruti-browser@next @fhr-den/symlab-ison
 ```
 
-Peer dependencies: `@fhr-den/symlab-shruti-browser` 1.1.0-rc.9 or later, `@fhr-den/symlab-ison`
+Peer dependencies: `@fhr-den/symlab-shruti-browser` 1.1.1 or later, `@fhr-den/symlab-ison`
 1.3.0 or later (1.4 adds the capture marks: a lost microphone, a device change, a gap, hints).
 
 ## Setting up
@@ -82,18 +82,13 @@ bridge setting for them in one place:
 |---|---|---|---|
 | `handOver` | on | off | a replaced speaker sending the rest of its sound before the next one starts |
 | `segmentMarks` | on | off | why a part was cut at a capture mark (the parts are still cut there) |
+| `discardRanges` | on | off | a discard's range and why (the part is still discarded) |
 | `journal.reportLost` | on | off | telling the hub of parts lost on the device |
 | `nadi` | allowed | refused | trace context in the hello, the device's stats |
 
-"1.1" means `shruti-server` 1.1.0-rc.9 or later; "1.0" means anything older, the 1.1 release
-candidates before rc.9 included. Two limits of shruti-browser 1.1.0-rc.9 that no option of Ohi
-can reach:
-
-- `segmentMarks: false` is not carried to the shared worker, so it has no effect: with Ison 1.4
-  and an older hub, the first part after a capture mark is refused. Use Ison 1.3 (no marks) until
-  every hub is updated.
-- Every discard says its range and why (`partStart`, `length`, `why`), which hubs older than
-  1.1.0-rc.8 refuse. Update such hubs first.
+"1.1" means `shruti-server` 1.1.0-rc.9 or later (1.1.1 is the release); "1.0" means anything
+older, the 1.1 release candidates before rc.9 included. With "1.0" every discard is sent bare
+(its part only), since hubs older than 1.1.0-rc.8 refuse a discard's range and why.
 
 `ohi.hub` and `ohi.bridge` tell which settings are in use.
 

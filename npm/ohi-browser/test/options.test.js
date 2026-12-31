@@ -60,6 +60,7 @@ test("hub sets every bridge setting for the hub's release in one place", () => {
   assert.deepEqual(hubSettings("1.0"), {
     handOver: false,
     segmentMarks: false,
+    discardRanges: false,
     reportLost: false,
     nadi: false,
   });
@@ -73,12 +74,14 @@ test("hub sets every bridge setting for the hub's release in one place", () => {
   const old = plan(baseOptions({ hub: "1.0" }));
   assert.equal(old.browser.handOver, false);
   assert.equal(old.browser.segmentMarks, false);
+  assert.equal(old.browser.discardRanges, false);
   assert.equal(old.browser.journal.reportLost, false);
   assert.deepEqual(old.browser.nadi, { traceparent: false, stats: false });
   const current = plan(baseOptions());
   assert.equal(current.hub, "1.1");
   assert.equal(current.browser.handOver, true);
   assert.equal(current.browser.segmentMarks, true);
+  assert.equal(current.browser.discardRanges, true);
   assert.equal(current.browser.journal.reportLost, true);
   assert.throws(
     () => plan(baseOptions({ hub: "1.0", journal: { reportLost: true } })),

@@ -1,6 +1,6 @@
 {
   "name": "@fhr-den/ohi-host",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "The host binding of Ohi, a pre-wired speech stack: hooks (identify, authorise with a typed target, vocabulary), the admin client, an exactly-once committer, the sound sink with filesystem and Smriti archives, Nadi telemetry and term matching, over the HTTP contract of the Ohi server. Node.js built-ins only.",
   "license": "MIT",
   "type": "module",
@@ -25,7 +25,7 @@
     "node": ">=22"
   },
   "peerDependencies": {
-    "@fhr-den/symlab-shruti-nighantu": ">=1.1.0-rc.9"
+    "@fhr-den/symlab-shruti-nighantu": ">=1.1.1"
   },
   "peerDependenciesMeta": {
     "@fhr-den/symlab-shruti-nighantu": {
@@ -33,7 +33,7 @@
     }
   },
   "devDependencies": {
-    "@fhr-den/symlab-shruti-nighantu": "1.1.0-rc.9"
+    "@fhr-den/symlab-shruti-nighantu": "1.1.1"
   },
   "scripts": {
     "test": "node --max-old-space-size=256 --test --test-concurrency=1 --test-timeout=180000 test/*.test.js"

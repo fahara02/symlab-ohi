@@ -3,7 +3,7 @@
 A project adds one thing to Ohi: its host binding. The hub (`shruti-server`) asks the binding who a caller is
 and what they may do; the binding opens dictations, stores what was said and keeps each heard part's sound.
 `@fhr-den/ohi-host` is that binding's toolkit, over the HTTP contract of Shruti's `docs/host-api.md` (Shruti
-1.1.0-rc.9). ESM, Node.js 22 or later, no dependencies, no global state, types in `index.d.ts`.
+1.1.1). ESM, Node.js 22 or later, no dependencies, no global state, types in `index.d.ts`.
 
 Not certified; no claim of compliance with any standard.
 

@@ -8,6 +8,18 @@ section of a version becomes its GitHub Release's notes.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+Ohi 1.0, on Shruti 1.1.1 (npm `latest`) and Ison 1.3 or later (1.4.0 adds capture marks).
+
+### Changed
+
+- Pinned to Shruti 1.1.1, the release: the presets, the demo, the end-to-end tests and the
+  browser package's peer dependency. The interfaces are those of 1.0.0-rc.1.
+- `hub: "1.0"` also turns off `discardRanges` (shruti-browser 1.1 sends each discard's range and
+  why; hubs older than 1.1.0-rc.8 refuse them). The two shruti-browser limits listed in rc.1 are
+  gone: every option now reaches its worker.
+
 ### Added
 
 - The site, at https://fahara02.github.io/symlab-ohi/: the Night Exchange, a switchboard on

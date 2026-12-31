@@ -1,4 +1,4 @@
-# Ohi server: Shruti's hub (shruti-server 1.1.0-rc.9) with the host's hooks, the admin listener,
+# Ohi server: Shruti's hub (shruti-server 1.1.1) with the host's hooks, the admin listener,
 # the sound spool and the file journal. Copy, set the addresses and environment names, then add
 # profiles from presets/profiles/ (append them to this file). Check it before every deploy:
 #   shruti-server --config ohi.toml --check-config

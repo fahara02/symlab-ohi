@@ -14,7 +14,7 @@ note.onStatus((status) => show(status.text, status.notices));
 note.onPhrase((phrase) => add(phrase.text));
 ```
 
-Peer dependencies: `@fhr-den/symlab-shruti-browser` ≥ 1.1.0-rc.9 and `@fhr-den/symlab-ison`
+Peer dependencies: `@fhr-den/symlab-shruti-browser` ≥ 1.1.1 and `@fhr-den/symlab-ison`
 ≥ 1.3.0. Every option, status and event: `docs/browser.md` in the Ohi repository.
 
 Not certified; no claim of compliance with any standard. Licence: MIT.

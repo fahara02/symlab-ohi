@@ -11,7 +11,7 @@
     "node": ">=22"
   },
   "config": {
-    "shruti": "1.1.0-rc.9"
+    "shruti": "1.1.1"
   },
   "scripts": {
     "check": "node --max-old-space-size=256 tools/check.js",

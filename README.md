@@ -23,16 +23,16 @@ beside each cord, the demo's steps and every document.
 
 | Part | What it is | Pinned |
 |---|---|---|
-| Ohi server | Shruti's hub, `shruti-server`, configured by `presets/server.toml` and the profiles in `presets/profiles/` | Shruti 1.1.0-rc.9 |
-| Browser SDK | `@fhr-den/symlab-shruti-browser`: one dictation shared by every tab, sound kept sealed on the device until the hub has it | 1.1.0-rc.9 |
+| Ohi server | Shruti's hub, `shruti-server`, configured by `presets/server.toml` and the profiles in `presets/profiles/` | Shruti 1.1.1 |
+| Browser SDK | `@fhr-den/symlab-shruti-browser`: one dictation shared by every tab, sound kept sealed on the device until the hub has it | 1.1.1 |
 | Capture | `@fhr-den/symlab-ison`: microphone capture in a worklet; 1.4 adds capture marks (device change, lost microphone, gaps) | 1.3.0 or later |
 | Archive | Symlab Smriti: keeps each sound part across places that fail, and gives a receipt only when it is safe | 1.0.1 |
-| `@fhr-den/ohi-host` | The host SDK: hooks with a typed target, the admin client, the exactly-once committer, the sound sink | 1.0.0-rc.1 |
-| `@fhr-den/ohi-browser` | The browser entry: one call sets up a shared, tab-aware dictation per target, with presets and plain state messages | 1.0.0-rc.1 |
-| `@fhr-den/ohi-conformance` | The conformance suite: what every host binding must do, checked against the binding's own endpoints | 1.0.0-rc.1 |
+| `@fhr-den/ohi-host` | The host SDK: hooks with a typed target, the admin client, the exactly-once committer, the sound sink | 1.0.0 |
+| `@fhr-den/ohi-browser` | The browser entry: one call sets up a shared, tab-aware dictation per target, with presets and plain state messages | 1.0.0 |
+| `@fhr-den/ohi-conformance` | The conformance suite: what every host binding must do, checked against the binding's own endpoints | 1.0.0 |
 
 The three `ohi-*` packages are released together, one version for all of them. Test builds such
-as 1.0.0-rc.1 are on npm's `next` tag; final releases are on `latest`.
+as 1.0.0 are on npm's `next` tag; final releases are on `latest`.
 
 The first test build is not on npm yet. Until it is, install from a clone of this repository:
 
