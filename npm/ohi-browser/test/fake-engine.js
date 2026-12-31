@@ -55,9 +55,26 @@ export class FakeHandle {
   }
   async speak(sink, options) {
     this.calls.push(["speak", sink, options]);
+    if (this.refuse) throw Object.assign(new Error("refused"), { code: this.refuse });
+    this.stopCapture = options?.stop ?? null;
+  }
+  /** The worker stops taking the capture's sound: its stop first, then the listeners. */
+  workerStops(why) {
+    const stop = this.stopCapture;
+    this.stopCapture = null;
+    stop?.();
+    this.play("stop", why);
+  }
+  async label(label) {
+    this.calls.push(["label", label]);
+  }
+  async pause() {
+    this.calls.push(["pause"]);
+    this.workerStops("paused");
   }
   async stopSpeaking() {
     this.calls.push(["stopSpeaking"]);
+    if (this.stopCapture) this.workerStops("stopped");
   }
   async leave() {
     this.left = true;
@@ -75,6 +92,7 @@ export function fakeEngine() {
       return {
         attach: async (dictationId, role) => {
           const handle = new FakeHandle(dictationId, role);
+          handle.refuse = engine.refuse ?? null;
           engine.handles.push(handle);
           return handle;
         },

@@ -105,7 +105,8 @@ export interface OhiOptions {
   /**
    * Your server opens or finds the target's dictation and resolves with its id. Without
    * `replacementFor`, it is also asked `{ replaces, target }` for a dictation that ended (`gone`)
-   * before the hub had all its sound.
+   * before the hub had all its sound. `openCall` asks it `{ call, participant }`: one dictation
+   * per participant of the call, as a dictation has one speaker.
    */
   dictationFor: (target: Target) => Promise<string>;
   /** A dictation in place of one that ended before the hub had all its sound; nothing: none. */
@@ -142,6 +143,14 @@ export interface OhiOptions {
   workerUrl?: string | URL;
   speakerSilentMs?: number;
   shedPreviewsAtBuffers?: number;
+  /**
+   * Ison's `startCapture`, for `openCall` (default: `@fhr-den/symlab-ison`'s, imported when the
+   * first call needs it). Give your own to start from a prepared capture, or a test's fake.
+   */
+  startCapture?: (
+    track: MediaStreamTrack,
+    options: { sink: MessagePort } & Record<string, unknown>,
+  ) => Promise<IsonCapture>;
   /** shruti-browser's reports, after Ohi has taken them into its notices. */
   onJournal?: (event: SanchayEvent) => void;
   onStorage?: (status: StorageStatus) => void;
@@ -369,11 +378,84 @@ export declare class OhiDictation {
   dispose(): void;
 }
 
+/** What Ohi needs of an Ison capture session. */
+export interface IsonCapture {
+  readonly done: Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** What `dictationFor` is asked for a call tap: the call, and whose voice it is. */
+export interface CallTarget {
+  call: Target;
+  participant: string;
+}
+
+export interface CallOptions {
+  /**
+   * Whose voice the track carries: 1 to 32 letters, digits, - or _. Every part is labelled with
+   * it (shruti-browser's `label`), so each phrase says who spoke without diarization.
+   */
+  participant: string;
+  /** Your call client's microphone track for the participant (or, with "remote", theirs). */
+  track: MediaStreamTrack;
+  /**
+   * "mic" (default): the participant's own device taps its own microphone, so each voice is
+   * captured once, by the device that has it. "remote": a remote party's track, captured beside
+   * this device's microphone (when only one side records); one remote track per device at a
+   * time. Never tap one voice on both sides: the second tap is refused (`speakerElsewhere`).
+   */
+  source?: "mic" | "remote";
+  /** Asked of your authorise like `open`'s role; a tap captures, so only "speaker". */
+  role?: "speaker";
+  /** Ison's settings (`workletUrl`, `workerUrl`, `frameMs` …); Ohi gives the sink. */
+  capture?: Record<string, unknown>;
+  /** How often `track.enabled` is read, in ms (default 200, at least 20). */
+  muteCheckMs?: number;
+}
+
+/** Why a call tap ended. */
+export interface CallEnd {
+  /**
+   * "stopped": `stop()`. "trackEnded": the track ended (the participant left), at Ison's last
+   * sample. "ended": Ison ended by itself. "failed": Ison failed (`error`). Otherwise the
+   * worker's reason for taking the capture away: "replaced", "paused", "gone", "quotaFull" …
+   */
+  why: "stopped" | "trackEnded" | "ended" | "failed" | (string & {});
+  error?: unknown;
+}
+
+/** One participant's track captured into their dictation. */
+export declare class OhiCall {
+  readonly participant: string;
+  readonly source: "mic" | "remote";
+  readonly track: MediaStreamTrack;
+  /** The participant's dictation: its phrases, statuses and the rest. */
+  readonly dictation: OhiDictation;
+  /** Settles once, when the tap ends. */
+  readonly ended: Promise<CallEnd>;
+  /**
+   * "capturing"; "muted" while the call client has the track off (the dictation paused, nothing
+   * captured); "starting" and "muting" in between; "stopped" at the end.
+   */
+  state(): "starting" | "capturing" | "muting" | "muted" | "stopped";
+  onChange(listener: (state: ReturnType<OhiCall["state"]>) => void): Off;
+  /** Ison stops and drains, then the open part is cut and kept; the dictation stays attached. */
+  stop(): Promise<CallEnd>;
+  /** `stop()`, then this tab leaves the dictation. */
+  leave(): Promise<void>;
+}
+
 export interface Ohi {
   readonly preset: Readonly<Preset>;
   readonly hub: HubRelease;
   readonly bridge: BridgeSettings;
   open(target: Target, role?: Role | { role?: Role }): Promise<OhiDictation>;
+  /**
+   * Captures one participant's track into their dictation of the call `target` (asked of
+   * `dictationFor` as a {@link CallTarget}); resolves once Ison captures. A bad option throws a
+   * TypeError before anything opens; a refused speak leaves the dictation and throws.
+   */
+  openCall(target: Target, options: CallOptions): Promise<OhiCall>;
   /** The device's notices: room for sound, lost keys, storage, dropped sound. */
   notices(): Notice[];
   onNotices(listener: (notices: Notice[]) => void): Off;

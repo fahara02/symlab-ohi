@@ -8,6 +8,19 @@ section of a version becomes its GitHub Release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- `@fhr-den/ohi-browser`: `ohi.openCall(target, { participant, track })`, the call-audio tap.
+  Your call client gives a participant's microphone track; Ohi captures it through Ison into the
+  participant's dictation of the call (`dictationFor({ call, participant })`: a dictation has
+  one speaker), every part labelled with the participant, so each phrase says who spoke without
+  diarization. Each device taps its own microphone by default, so every voice is captured once;
+  `source: "remote"` taps a remote party's track beside the microphone when only one side
+  records, and a second tap of a voice already tapped is refused (`speakerElsewhere`).
+  `call.stop()` stops at Ison's last frame; a track that ends ends the tap at its last sample; a
+  track the call client turns off pauses the dictation, so the muted time is not captured.
+  `createOhi({ startCapture })` gives your own Ison capture. See docs/browser.md, "Calls".
+
 ## [1.0.0] - 2026-12-31
 
 Ohi 1.0, on Shruti 1.1.1 (npm `latest`) and Ison 1.3 or later (1.4.0 adds capture marks).

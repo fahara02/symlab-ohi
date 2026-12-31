@@ -5,6 +5,7 @@ import { plan } from "./bridge.js";
 import { MESSAGES } from "./messages.js";
 import { Notices } from "./notices.js";
 import { OhiDictation } from "./dictation.js";
+import { OhiCall, checkCall } from "./call.js";
 
 /** Reports from the engine go to Ohi's notices, then to the host's own hook. */
 function relay(notices, method, hook) {
@@ -46,6 +47,41 @@ export async function createOhiWith(engine, options) {
     onDropped: relay(notices, "dropped", options.onDropped),
   });
   const open = new Set();
+  const calls = new Set();
+  let ison = null;
+  /** Ison's startCapture: the host's, or Ison's own, imported when the first call needs it. */
+  const startCapture = async () => {
+    if (options.startCapture) return options.startCapture;
+    ison ??= import("@fhr-den/symlab-ison");
+    return (await ison).startCapture;
+  };
+
+  /** Attaches to the target's dictation as `role`; resolves with an OhiDictation. */
+  async function attach(target, role) {
+    const dictationId = await options.dictationFor(target);
+    if (typeof dictationId !== "string" || dictationId === "") {
+      throw new TypeError("dictationFor(target) must resolve with a dictation id");
+    }
+    targets.set(dictationId, target);
+    const handle = await shruti.attach(dictationId, role);
+    const terms = options.terms;
+    const lexicon =
+      typeof terms?.lexicon === "function" ? await terms.lexicon(target) : terms?.lexicon;
+    const dictation = new OhiDictation(handle, {
+      target,
+      messages: table,
+      notices,
+      lexicon,
+      termSettings: terms?.settings,
+    });
+    open.add(dictation);
+    const leave = dictation.leave.bind(dictation);
+    dictation.leave = async () => {
+      open.delete(dictation);
+      return leave();
+    };
+    return dictation;
+  }
 
   return {
     /** The preset in use: `{ name, profile, role, cutting }`. */
@@ -58,30 +94,30 @@ export async function createOhiWith(engine, options) {
      * Attaches to the target's dictation (your server opens or finds it: `dictationFor`) as
      * `role`, the preset's by default; resolves with an OhiDictation.
      */
-    async open(target, roleOrOptions) {
-      const dictationId = await options.dictationFor(target);
-      if (typeof dictationId !== "string" || dictationId === "") {
-        throw new TypeError("dictationFor(target) must resolve with a dictation id");
+    open(target, roleOrOptions) {
+      return attach(target, roleOf(roleOrOptions, planned.preset));
+    },
+
+    /**
+     * Captures one participant's track into their dictation of the call `target` (your server
+     * opens or finds it: `dictationFor({ call, participant })`), every part labelled with the
+     * participant. Resolves with an OhiCall once Ison captures; a bad option throws first.
+     */
+    async openCall(target, callOptions) {
+      const checked = checkCall(callOptions);
+      const capture = await startCapture();
+      const { participant, role } = checked;
+      const dictation = await attach({ call: target, participant }, role);
+      const call = new OhiCall(checked, { dictation, startCapture: capture });
+      try {
+        await call.start();
+      } catch (error) {
+        await dictation.leave().catch(() => {});
+        throw error;
       }
-      targets.set(dictationId, target);
-      const handle = await shruti.attach(dictationId, roleOf(roleOrOptions, planned.preset));
-      const terms = options.terms;
-      const lexicon =
-        typeof terms?.lexicon === "function" ? await terms.lexicon(target) : terms?.lexicon;
-      const dictation = new OhiDictation(handle, {
-        target,
-        messages: table,
-        notices,
-        lexicon,
-        termSettings: terms?.settings,
-      });
-      open.add(dictation);
-      const leave = dictation.leave.bind(dictation);
-      dictation.leave = async () => {
-        open.delete(dictation);
-        return leave();
-      };
-      return dictation;
+      calls.add(call);
+      call.ended.then(() => calls.delete(call));
+      return call;
     },
 
     /** The device's notices now: `{ id, key, text, tone, params }`. */
@@ -100,6 +136,7 @@ export async function createOhiWith(engine, options) {
     signOut: (o) => shruti.signOut(o),
 
     async close() {
+      await Promise.all([...calls].map((call) => call.stop().catch(() => {})));
       for (const dictation of open) dictation.dispose();
       open.clear();
       return shruti.close();

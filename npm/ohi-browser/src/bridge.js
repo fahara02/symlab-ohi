@@ -96,7 +96,7 @@ function checkFunctions(options) {
     throw new TypeError("ticket(dictationId?): a fresh ticket from your server");
   if (typeof options.dictationFor !== "function")
     throw new TypeError("dictationFor(target): required");
-  const hooks = ["onDropped", "onStorage", "onJournal", "replacementFor"];
+  const hooks = ["onDropped", "onStorage", "onJournal", "replacementFor", "startCapture"];
   for (const name of hooks) {
     if (options[name] !== undefined && typeof options[name] !== "function")
       throw new TypeError(`${name}: a function`);

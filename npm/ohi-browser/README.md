@@ -14,6 +14,14 @@ note.onStatus((status) => show(status.text, status.notices));
 note.onPhrase((phrase) => add(phrase.text));
 ```
 
+A video call's audio, one dictation per participant, each part labelled with who spoke: hand
+`openCall` your call client's microphone track.
+
+```js
+const call = await ohi.openCall({ meeting: "weekly" }, { participant: me.id, track });
+call.dictation.onPhrase((phrase) => add(phrase.label, phrase.text));
+```
+
 Peer dependencies: `@fhr-den/symlab-shruti-browser` ≥ 1.1.1 and `@fhr-den/symlab-ison`
 ≥ 1.3.0. Every option, status and event: `docs/browser.md` in the Ohi repository.
 

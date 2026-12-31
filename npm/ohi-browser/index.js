@@ -21,6 +21,7 @@ export {
 } from "./src/messages.js";
 export { sortMessage, liveText, proposeTerms } from "./src/events.js";
 export { OhiDictation } from "./src/dictation.js";
+export { OhiCall } from "./src/call.js";
 export { createOhiWith };
 
 /** Sets Ohi up in this tab. See index.d.ts for every option. */

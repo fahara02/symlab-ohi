@@ -25,6 +25,12 @@ Every requirement below is covered by at least one test that names it in a `// c
 | REQ-OHI-BROWSER-016 | Over the real hub, a capture's lost-microphone mark shows as `micLost` in the status and as the segment mark of the next part, and no part is missing. |
 | REQ-OHI-BROWSER-017 | `presets/server.toml` with each profile, and the demo's config, pass `shruti-server --check-config` of the pinned Shruti. |
 | REQ-OHI-BROWSER-018 | The demo serves its page and the Symlab browser modules (bare imports rewritten to served addresses) and nothing outside them, and writes its config with its own ports and folders. |
+| REQ-OHI-BROWSER-019 | `openCall(target, { participant, track })` asks the host for the participant's dictation of the call (`dictationFor({ call, participant })`), attaches as the speaker, speaks from the device's microphone source, labels every part with the participant, and starts Ison on the track with Ohi's sink. |
+| REQ-OHI-BROWSER-020 | `source: "remote"` captures a remote party's track from shruti-browser's "remote" source, beside the device's microphone. |
+| REQ-OHI-BROWSER-021 | A call tap ends once, with why: `stop()` (Ison stops and drains first, then the open part is cut and kept), the track ending (where Ison ended), Ison's own end or failure, or the worker taking the capture away (`replaced` …). |
+| REQ-OHI-BROWSER-022 | A track the call client turns off (`enabled = false`) pauses the dictation and stops the capture, so the muted time is not captured; turned on again, a new capture starts, labelled again. |
+| REQ-OHI-BROWSER-023 | Bad call options are refused by name with a TypeError before anything opens; a refused speak (`speakerElsewhere`, `micElsewhere` …) leaves the dictation and throws. |
+| REQ-OHI-BROWSER-024 | Over the real hub, two participants' devices each tap their own track, and one also a third participant's remote track: each participant has a dictation, every phrase carries its participant's label and is stored once, a second tap of a voice already tapped is refused (`speakerElsewhere`), a mute pauses, and a track's end and `stop()` end their taps. |
 
 ## REQ-OHI-HOST: the host binding (`@fhr-den/ohi-host`) and its conformance kit (`@fhr-den/ohi-conformance`)
 

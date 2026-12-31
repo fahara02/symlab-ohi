@@ -68,6 +68,7 @@ try {
 | `messages` | English | Texts to replace, by key (see below) |
 | `terms` | none | `{ lexicon, settings? }`: Nighantu's term proposals for each phrase |
 | `transport`, `workerUrl`, `speakerSilentMs`, `shedPreviewsAtBuffers` | shruti-browser's | Passed through |
+| `startCapture` | Ison's | The capture `openCall` starts (see [Calls](#calls)) |
 | `onJournal`, `onStorage`, `onDropped` | none | shruti-browser's reports, after Ohi has taken them into its notices |
 
 Every bad option is refused with a `TypeError` naming it, before anything starts.
@@ -150,6 +151,68 @@ shruti-browser's own listeners and calls pass through: `onState`, `onMessage`, `
 `onCaptureStopped`, `onResumeWanted`, `onLevel`, `speak`, `takeOver`, `label`, `stopSpeaking`,
 `pause`, `unpause`, `micFailed`, `feed`, `send`, `synced`, `leave`; `dictation.handle` is the
 handle itself.
+
+## Calls
+
+Ohi does not make calls. Your call client does, and it gives each participant's own microphone
+as a `MediaStreamTrack`; hand that track to `openCall` and the participant's voice becomes a
+dictation, every part labelled with who spoke:
+
+```js
+const call = await ohi.openCall({ meeting: "weekly" }, {
+  participant: me.id,                 // 1 to 32 letters, digits, - or _: the label of every part
+  track: callClient.microphoneTrack,  // your call client's microphone track
+});
+call.dictation.onPhrase((phrase) => addLine(phrase.label, phrase.text));
+call.ended.then(({ why }) => showEnded(why));   // stopped, trackEnded, ended, failed, replaced …
+// later
+await call.stop();                    // or call.leave(): stop, then leave the dictation
+```
+
+`openCall` asks your server for the participant's dictation of the call:
+`dictationFor({ call, participant })`, here `{ call: { meeting: "weekly" }, participant: me.id }`.
+A dictation has one speaker, so each participant has a dictation of their own; your server keeps
+them together as one call, and each phrase's `label` (and its `saidAtMs`) puts the lines in order
+when you show the call as one transcript. Your authorise sees the speaker role, as for `open`.
+
+### Which track to tap
+
+| Mode | Use it when | How |
+|---|---|---|
+| Each device its own microphone (the default, recommended) | every participant runs your app | Each participant's browser calls `openCall` with its own microphone track. Every voice is captured once, by the device that has it: no duplicates, no echo of the other side, the best sound |
+| `source: "remote"` | only one side records (the other has no app, or does not record) | The recording browser also calls `openCall` with a remote participant's track and `source: "remote"`, beside its own microphone. One remote track per device at a time; the sound is what the call delivered, after its network and codec |
+
+Tap each voice once. If both sides tap the same voice (a participant's own device, and the other
+side's `remote` tap of them), the second tap is refused with `speakerElsewhere`, since that
+participant's dictation already has its speaker; nothing of the first is disturbed. Your call
+client's own echo cancellation is what keeps the other side's voice out of a microphone track.
+
+### What happens to the tap
+
+| When | What Ohi does |
+|---|---|
+| `call.stop()` | Ison stops and drains its last frame, then the open part is cut and kept; `ended` gives `stopped`. The dictation stays attached |
+| The track ends (the participant left) | Ison ends at the track's last sample (its `micLost` "ended" mark, then its end); the tap ends with `trackEnded` |
+| Your call client mutes (`track.enabled = false`) | The dictation pauses: the capture stops at once and the hub is told, so the muted time is not captured, and nothing stands in for it. `track.enabled` is read every `muteCheckMs` (200 ms); a disabled track gives silence until the next read. Turned on again, a new capture starts, labelled again. `call.state()` is `muted` meanwhile |
+| The browser mutes the track, or the device goes (Ison's `micLost`) | Ison marks where the sound went and pads nothing; the status says `micLost` and the next part says why. The tap goes on when sound comes back |
+| The hub cannot be reached | shruti-browser keeps the sound on the device and sends it once it can, as for any dictation |
+| Another tab or device takes the dictation over | The tap ends with the worker's reason (`replaced`) |
+
+`openCall(target, options)`:
+
+| Option | Default | What it does |
+|---|---|---|
+| `participant` | required | Whose voice: the label of every part |
+| `track` | required | The participant's audio track; refused when it has ended |
+| `source` | `"mic"` | `"mic"`: this device's own microphone. `"remote"`: a remote party's track, beside it |
+| `role` | `"speaker"` | Asked of your authorise; a tap captures, so only `"speaker"` |
+| `capture` | Ison's | Ison's settings (`workletUrl`, `workerUrl`, `frameMs` …); Ohi gives the sink, and a track's end always ends the capture |
+| `muteCheckMs` | `200` | How often `track.enabled` is read |
+
+A bad option is refused with a `TypeError` naming it, before anything opens. A refused speak
+(`speakerElsewhere`, `micElsewhere`, `quotaFull` …) leaves the dictation and throws; give it to
+`describeError` for words. Ohi imports `startCapture` from `@fhr-den/symlab-ison` when the first
+call needs it; `createOhi({ startCapture })` gives your own (a prepared capture, say).
 
 ## Term proposals (Nighantu)
 
